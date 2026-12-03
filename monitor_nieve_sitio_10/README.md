@@ -24,7 +24,7 @@ La vista por fecha acepta `fechas.html?evento=ID` y `fechas.html?fecha=AAAA-MM-D
 | Subcuencas y cuencas | División de cuencas DGA, servicio ArcGIS del MMA (`SIMBIO_DIVISION_CUENCA`) | ninguno |
 | Ríos | Red hidrográfica MOP 1:250.000 (`MAPA_BASE/RED_HIDROGRAFICA`) | OpenStreetMap |
 | Caminos | Red vial MOP, Dirección de Vialidad | Red vial estructurante MOP, luego OpenStreetMap |
-| Estaciones fluviométricas | DGA, servicio de alertas de crecida | ninguno |
+| Estaciones DGA | Red Hidrométrica DGA (archivo del sitio, `datos/estaciones_dga.geojson`) | servicio ArcGIS del MOP `DGA/Red_Hidrometrica` |
 | Faenas mineras | Capa "Faenas mineras" de la IDE de la Superintendencia del Medio Ambiente (empresa, faena, tipo, mineral, situación) | ninguno |
 | Depósitos de relaves | Catastro de relaves de SERNAGEOMIN, publicado por la SMA (apagada por defecto) | ninguno |
 | Volcanes activos | Ranking de riesgo de volcanes activos de SERNAGEOMIN | lista fija: Tupungato, Tupungatito, San José y Maipo |
@@ -36,6 +36,17 @@ python herramientas/descargar_capas.py
 ```
 
 El script usa solo la biblioteca estándar de Python, guarda en `datos/` las subcuencas, cuencas, ríos, caminos, faenas, relaves y volcanes, y luego hay que subir esa carpeta al repositorio. El panel "Capas" de cada mapa indica de qué fuente se cargó cada capa.
+
+## Estaciones DGA
+
+Las dos páginas tienen la capa "Estaciones DGA" (en Predicción parte apagada). Son las 154 estaciones de la Red Hidrométrica de la DGA dentro del área de estudio, de los tipos que sirven para la nieve: fluviométricas, meteorológicas, nivométricas, glaciológicas, lagos y embalses y sedimentométricas (102 vigentes). Se dejaron fuera las de calidad de aguas y control de nivel de pozos.
+
+- Color según lo que mide: morado nieve, azul caudal, verde agua glaciar, naranjo meteorología, azul oscuro embalse, café sedimentos. Borde oscuro: transmite en línea al mapa SAT de la DGA (57 estaciones). Las suspendidas se dibujan huecas.
+- En el panel Capas se elige ver solo las vigentes o también las suspendidas, y filtrar por tipo.
+- Al hacer clic: código BNA, qué mide, desde cuándo, altitud, subcuenca, área drenada y enlaces a los datos en línea y a los datos históricos de la DGA.
+- En "Datos por fecha", el bloque de la cámara lista las estaciones vigentes cercanas (Quebrada Ramón en recinto EMOS, Mapocho en Los Almendros, río Molina, Cerro Calán, entre otras); al hacer clic en una, el mapa va a esa estación.
+
+`datos/estaciones_dga.geojson` sale de los servicios ArcGIS del MOP `DGA/Red_Hidrometrica` (ficha de cada estación) y `DGA/ALERTAS` (estaciones en línea), agrupado por código BNA. Si el archivo falta, la página consulta `DGA/Red_Hidrometrica` en vivo.
 
 ## Grilla sobre toda el área de estudio
 
@@ -85,9 +96,23 @@ pip install numpy rasterio
 python herramientas/preparar_nieve.py nieve_linea_diaria/
 ```
 
-El script reproyecta las imágenes a Web Mercator para que calcen con el mapa y guarda en `datos/` un archivo por año, `nieve_AAAA.js` (clases sin rellenar y con relleno de GEE, estadísticas diarias y línea de nieve), y la lista de años en `nieve_indice.js`. Son archivos .js para que la página funcione también abierta desde el computador con doble clic, donde el navegador no deja leer .json ni .bin. También acepta el formato anterior (un GeoTIFF con una banda por día). Ya viene incluido 2023 (junio a octubre).
+El script reproyecta las imágenes a Web Mercator para que calcen con el mapa y guarda en `datos/` un archivo por año, `nieve_AAAA.js` (clases sin rellenar y con relleno de GEE, estadísticas diarias y línea de nieve), y la lista de años en `nieve_indice.js`. Son archivos .js para que la página funcione también abierta desde el computador con doble clic, donde el navegador no deja leer .json ni .bin. También acepta el formato anterior (un GeoTIFF con una banda por día). Ya vienen incluidos 2023 (junio a octubre) y 2025 (junio a agosto).
 
 La fecha se elige en un calendario que marca los días con noticia (con el color del tipo de evento) y lista las noticias del mes. En el mapa, los botones de abajo a la izquierda prenden y apagan la nieve del día, la línea de nieve por zona y los eventos. En el panel Capas se elige cómo mostrar las nubes: relleno de GEE, último día despejado de cada píxel (en tormentas largas muestra la nieve de antes de la tormenta) o sin rellenar.
+
+### 2025: MODIS diario sin pasar por el CSV de GEE
+
+2025 (1 de junio al 31 de agosto) viene de una carpeta con un GeoTIFF por día, `MODIS_AAAAMMDD.tif`, exportado de MOD10A1 con las bandas `NDSI_Snow_Cover` (nubes como vacío), `NDSI`, `Snow_Albedo_Daily_Tile`, `elevation`, `slope`, `aspect` y `TRI`. Con esa carpeta el script hace todo:
+
+```
+python herramientas/preparar_nieve.py MODIS/
+```
+
+- Nieve si `NDSI_Snow_Cover` es 40 o más (el mismo umbral de `gee_embeddings_cambio.js`); bajo 40, sin nieve; vacío, nubes.
+- Relleno de nubes: cada píxel nublado toma el valor del día despejado más cercano, hasta 3 días antes o después (primero el anterior). En la página aparece como "nubes rellenadas con el día despejado más cercano"; 2023 sigue mostrando el relleno de GEE.
+- Línea de nieve por celda de 0,25° (unos 25 km) y ladera, con el mismo método de cota óptima del CSV de GEE, sobre las clases rellenas y las alturas de la banda `elevation`. Se usan las celdas con al menos 1.000 píxeles y 300 sobre 2.000 m (41 celdas). La cota se busca solo entre la altura más baja y la más alta de la celda: si todo está nevado, la línea queda en el punto más bajo. Sobre 50 % de nubes después del relleno, el día queda como "nubes". Después se aplica la misma revisión de calidad de abajo.
+- Las constantes están al inicio del script (`UMBRAL_NDSI`, `RELLENO_DIAS`, `CELDA_GRADOS`, etc.).
+- La tabla `datos/camaras/udd/dataset_2025.csv` suma las columnas `modis_*` con la línea de nieve de la celda que contiene al Cerro Provincia.
 
 Revisión de calidad de la línea de nieve que aplica el script (constantes al inicio de `preparar_nieve.py`):
 
@@ -180,4 +205,5 @@ herramientas/gee_embeddings_cambio.js
 herramientas/preparar_camara.py   fotos de cámaras fijas
 datos/camaras.js, datos/camaras/   fotos y observaciones de las cámaras, dataset diario
 datos/meteo_camaras.js            clima diario del cerro que mira cada cámara (ERA5)
+datos/estaciones_dga.geojson      estaciones de la Red Hidrométrica DGA en el área de estudio
 ```

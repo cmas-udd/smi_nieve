@@ -202,6 +202,13 @@ const CAPAS = {
   cambio: {etiqueta:'Lugares de cambio (embeddings)', fuentes:[{tipo:'local', url:'datos/lugares_cambio.geojson', nom:'script GEE de embeddings'}]},
   cambio_anual: {etiqueta:'Lugares de cambio por año', fuentes:[{tipo:'local', url:'datos/lugares_cambio_por_anio.geojson', nom:'script GEE de embeddings'}]},
   susceptibles: {etiqueta:'Puntos susceptibles (modelo)', fuentes:[{tipo:'local', url:'datos/puntos_susceptibles.geojson', nom:'notebook de entrenamiento'}]},
+  estaciones_dga: {
+    etiqueta:'Estaciones DGA',
+    fuentes:[
+      {tipo:'local', url:'datos/estaciones_dga.geojson', nom:'archivo del sitio (Red Hidrométrica DGA)'},
+      {tipo:'arcgis', base:'https://rest-sit.mop.gob.cl/arcgis/rest/services/DGA/Red_Hidrometrica/MapServer', capa:0, nom:'DGA, Red Hidrométrica (en vivo)'}
+    ]
+  },
   alertas_dga: {
     etiqueta:'Estaciones fluviométricas DGA (en línea)',
     fuentes:[
@@ -419,7 +426,7 @@ function capaEstudios(){
 
 /* Agrega ríos, caminos y fuentes de partículas, con su estado en el panel. */
 function capasReferencia(mapa, extra=[], opciones={}){
-  const g = {rios:L.layerGroup(), caminos:L.layerGroup(), fuentes:L.layerGroup(), faenas:L.layerGroup(), relaves:L.layerGroup(), volcanes:L.layerGroup()};
+  const g = {estaciones_dga:L.layerGroup(), rios:L.layerGroup(), caminos:L.layerGroup(), fuentes:L.layerGroup(), faenas:L.layerGroup(), relaves:L.layerGroup(), volcanes:L.layerGroup()};
   FUENTES.forEach(f=>{
     L.marker([f.lat,f.lon], {icon:L.divIcon({className:'', html:'<div class="mk-fuente"></div>', iconSize:[13,13]}), title:f.nom, pane:'markerPane'})
       .bindPopup(`<div class="pop-titulo">${esc(f.nom)}</div>${esc(f.part)}<br><span class="muted">${esc(f.patron)}</span>`).addTo(g.fuentes);
@@ -431,6 +438,7 @@ function capasReferencia(mapa, extra=[], opciones={}){
     {id:'fuentes', etiqueta:'Fuentes de partículas', muestra:`<span class="cuadro" style="background:${COL.fuente}"></span>`, capa:g.fuentes, activo:opciones.fuentes!==false},
     {id:'faenas', etiqueta:'Faenas mineras', muestra:'<span class="mk-faena" style="display:inline-block"></span>', capa:g.faenas},
     {id:'relaves', etiqueta:'Depósitos de relaves', muestra:'<span class="mk-relave" style="display:inline-block"></span>', capa:g.relaves, activo:false},
+    {id:'estaciones_dga', etiqueta:'Estaciones DGA', muestra:'<span class="mk-dga" style="display:inline-block;background:#1F6FB2"></span>', capa:g.estaciones_dga, activo:opciones.dga!==false},
     {id:'volcanes', etiqueta:'Volcanes activos', muestra:'<span class="mk-volcan" style="display:inline-block"></span>', capa:g.volcanes}
   ];
   g.cambio = L.layerGroup(); g.susceptibles = L.layerGroup();
@@ -519,7 +527,66 @@ function capasReferencia(mapa, extra=[], opciones={}){
       panel.estado(k, `${pts.length} en la zona. Fuente: ${fuente}`);
     }).catch(err=>{ panel.estado(k, 'No disponible. '+(err.detalle||[]).join('; ')); panel.deshabilitar(k); });
   });
+  pintarEstacionesDGA(g.estaciones_dga, panel);
   return {grupos:g, panel};
+}
+
+/* ---------- Estaciones DGA (Red Hidrométrica) ----------
+   datos/estaciones_dga.geojson trae una estación por código BNA con sus tipos (fluviométrica, meteorológica,
+   nivométrica, glaciológica, embalse, sedimentométrica), si está vigente y si transmite en línea.
+   Si el archivo falta, se pide en vivo a la DGA y se agrupa igual. */
+const TIPOS_DGA = [
+  ['Nivométricas', '#7C5CC4', 'nieve'], ['Fluviométricas', '#1F6FB2', 'caudal'], ['Glaciológicas', '#2BA6A0', 'glaciar'],
+  ['Meteorológicas', '#E08A1E', 'meteorología'], ['Lagos y Embalses', '#3B4F9E', 'embalse'], ['Sedimentométricas', '#8C6A4A', 'sedimentos']
+];
+const ORDEN_DGA = TIPOS_DGA.map(t=>t[0]);
+function estacionesDGA(fc){
+  if (fc.features.length && fc.features[0].properties.tipos) return fc.features;
+  const m = {}, yr = t => t==null ? null : new Date(t).getUTCFullYear();
+  fc.features.forEach(f=>{ const a = f.properties; let tipo = a.TIPO_ESTACION; if (/^Sedimento/i.test(tipo)) tipo = 'Sedimentométricas'; if (!ORDEN_DGA.includes(tipo)) return;
+    const e = m[a.COD_BNA] ||= {type:'Feature', geometry:f.geometry, properties:{codigo:a.COD_BNA, nombre:a.NOM_ESTACION, tipos:[], vigentes:[], altitud:a.ALTITUD||null, cuenca:a.NOM_CUEN, subcuenca:a.NOM_SUBC, subsubcuenca:a.NOM_SSUBC, area_km2:a.AREA_DRENAJE_KM2||null, desde:yr(a.FECHA_INSTALACION), suspendida:null, en_linea:null}};
+    const p = e.properties; if (!p.tipos.includes(tipo)) p.tipos.push(tipo);
+    if (a.VIGENCIA==='Vigentes'){ if (!p.vigentes.includes(tipo)) p.vigentes.push(tipo); } else p.suspendida = Math.max(p.suspendida||0, yr(a.FECHA_SUSPENSION)||0) || null; });
+  return Object.values(m).map(e=>{ const p = e.properties; p.tipos.sort((a,b)=>ORDEN_DGA.indexOf(a)-ORDEN_DGA.indexOf(b)); p.vigente = p.vigentes.length>0; if (p.vigente) p.suspendida = null; return e; });
+}
+function popupDGA(p, extra=''){
+  const fila = (k,v) => v==null || v==='' ? '' : `<div><span class="muted">${k}:</span> ${v}</div>`;
+  return `<div class="pop-titulo">${esc(p.nombre)}</div>`+
+    fila('Código BNA', esc(p.codigo))+
+    fila('Mide', p.tipos.map(t=>{ const x = TIPOS_DGA.find(z=>z[0]===t); return esc(x ? x[2] : t)+(p.vigentes.includes(t) ? '' : ' (suspendida)'); }).join(', '))+
+    fila('Estado', p.vigente ? 'vigente'+(p.desde ? ', desde '+p.desde : '') : 'suspendida'+(p.suspendida ? ' en '+p.suspendida : ''))+
+    fila('En línea', p.en_linea ? esc(p.en_linea)+' (mapa SAT de la DGA)' : null)+
+    fila('Altitud', p.altitud ? num(p.altitud)+' m' : null)+
+    fila('Cuenca', esc([p.subcuenca, p.subsubcuenca].filter(Boolean).join('; ')))+
+    fila('Área drenada', p.area_km2 ? num(p.area_km2)+' km²' : null)+ extra +
+    `<div class="small" style="margin-top:6px"><a href="https://snia.mop.gob.cl/sat/site/informes/mapas/mapas.xhtml" target="_blank" rel="noopener">Datos en línea (DGA)</a> · <a href="https://snia.mop.gob.cl/BNAConsultas/reportes" target="_blank" rel="noopener">Datos históricos (DGA)</a></div>`;
+}
+function pintarEstacionesDGA(grupo, panel){
+  panel.estado('estaciones_dga', 'Cargando...');
+  const box = panel.control('estaciones_dga');
+  box.innerHTML = `<select aria-label="Qué estaciones DGA mostrar"><option value="vig">Vigentes</option><option value="todas">Vigentes y suspendidas</option></select>
+    <select aria-label="Tipo de estación DGA"><option value="">Todos los tipos</option>${TIPOS_DGA.map(t=>`<option value="${t[0]}">${t[0]}</option>`).join('')}</select>`;
+  const [selV, selT] = box.querySelectorAll('select');
+  selV.value = guardado.leer('dga.vigencia', 'vig'); selT.value = guardado.leer('dga.tipo', '');
+  cargarCapa('estaciones_dga').then(({fc, fuente})=>{
+    const est = estacionesDGA(fc);
+    const pintar = ()=>{
+      grupo.clearLayers(); let n = 0;
+      est.forEach(f=>{ const p = f.properties;
+        if (selV.value==='vig' && !p.vigente) return;
+        if (selT.value && !p.tipos.includes(selT.value)) return;
+        const principal = (p.vigente ? p.vigentes : p.tipos)[0], col = (TIPOS_DGA.find(t=>t[0]===principal)||TIPOS_DGA[3])[1];
+        const [lon, lat] = f.geometry.coordinates;
+        L.marker([lat, lon], {icon:L.divIcon({className:'', html:`<div class="mk-dga${p.vigente?'':' suspendida'}${p.en_linea?' en-linea':''}" style="--c:${col}"></div>`, iconSize:[12,12]}), title:p.nombre, keyboard:false})
+          .bindPopup(popupDGA(p), {maxWidth:300}).addTo(grupo);
+        n++;
+      });
+      panel.estado('estaciones_dga', `${n} estaciones${selT.value ? ' '+selT.value.toLowerCase() : ''}. Color: ${TIPOS_DGA.map(t=>t[2]).join(', ')}; borde oscuro: en línea. Fuente: ${fuente}`);
+      guardado.escribir('dga.vigencia', selV.value); guardado.escribir('dga.tipo', selT.value);
+    };
+    selV.addEventListener('change', pintar); selT.addEventListener('change', pintar);
+    pintar();
+  }).catch(err=>{ panel.estado('estaciones_dga', 'No disponible. '+(err.detalle||[]).join('; ')); panel.deshabilitar('estaciones_dga'); });
 }
 
 /* ---------- Gráfico SVG genérico ---------- */
@@ -674,7 +741,7 @@ const guardado = {
 };
 
 window.NIEVE = {papersActivos, fijarPapers, ALCANCE, popupEstudio, CONFIG, CUENCAS, FUENTES, LUGARES, CONSECUENCIAS, consecuenciasDe, distanciaKm, rumbo, difAngulo, CAT, BANDAS, COL, CATEGORICA, OTROS, SECUENCIAL, MES,
-  lineaNieveReferencia, num, fecha, parseFecha, esc, encabezado, cargarCapa, CAPAS, poligonoQueContiene,
+  lineaNieveReferencia, num, fecha, parseFecha, esc, TIPOS_DGA, estacionesDGA, popupDGA, encabezado, cargarCapa, CAPAS, poligonoQueContiene,
   dentro, bboxDe, nombreDe, tablaPropiedades, crearMapa, panelCapas, capasReferencia, grafico, leyenda,
   aCSV, descargar, leerCSV, guardado, json};
 })();

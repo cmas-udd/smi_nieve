@@ -1,1 +1,1 @@
-window.NIEVE_INDICE=[2023];
+window.NIEVE_INDICE=[2023, 2025];

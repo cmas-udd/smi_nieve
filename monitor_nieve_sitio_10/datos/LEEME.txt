@@ -7,3 +7,4 @@ nieve_AAAA.js y nieve_indice.js: nieve diaria MODIS y línea de nieve por año; 
 
 camaras.js y camaras/: fotos de cámaras fijas por día y observación de nieve; salen de herramientas/preparar_camara.py.
 meteo_camaras.js: clima diario ERA5 (Open-Meteo) del cerro que mira cada cámara. camaras/udd/dataset_2025.csv: cámara y clima por día, para modelar.
+estaciones_dga.geojson: estaciones de la Red Hidrométrica DGA (fluviométricas, meteorológicas, nivométricas, glaciológicas, embalses, sedimentométricas) en el área de estudio, con vigencia y transmisión en línea.
