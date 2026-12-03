@@ -889,7 +889,7 @@ function resumen(){
   // eventos
   b.push(`<div><h3>Eventos del catastro</h3>${v.ev ? v.ev.map(e=>`<button type="button" class="ev-dia" data-ev="${e.id}"><span class="punto" style="background:${N.CAT[e.cat].col}"></span><span>${N.esc(e.tipo)}</span><span class="x">${N.esc(e.lugar)}, ${corto(e.t0)}${e.d1&&e.d1!==e.d0?' a '+corto(e.t1):''}</span></button>`).join('') : `<p class="vacio">Ninguno este día.${proximo(t)}</p>`}</div>`);
   // cámaras fijas
-  CAMS.forEach(c=>{ if (camFechas(c, String(est.anio)).length || climaDe(c, est.anio)) b.push(bloqueCamara(c, f, v.cam && v.cam[c.id]).replace(/<\/div>$/, bloqueClima(c, f)+'</div>')); });
+  CAMS.forEach(c=>{ if (camFechas(c, String(est.anio)).length || climaDe(c, est.anio)) b.push(bloqueCamara(c, f, v.cam && v.cam[c.id]).replace(/<\/div>$/, bloqueClima(c, f)+bloqueDGA(c)+'</div>')); });
   // nieve
   if (v.nie!=null){
     let h = `<div><h3>Nieve MODIS</h3><div class="kpis"><div class="kpi"><div class="v">${N.num(v.nie)}</div><div class="e">km² de nieve vista</div></div><div class="kpi"><div class="v">${N.num(v.nub)} %</div><div class="e">del área bajo nubes</div></div><div class="kpi"><div class="v">${N.num(modoNubes()==='gee' && v.gnie!=null ? v.gnie : v.rnie)}</div><div class="e">km² estimados, ${modoNubes()==='gee' && v.gnie!=null ? 'relleno de GEE' : 'último día despejado'}</div></div></div>`;
@@ -919,6 +919,8 @@ function resumen(){
   if (v.csv && est.csvSel.length) b.push(`<div><h3>${N.esc(est.csv.nombre)}</h3><p>${est.csvSel.filter(c=>v.csv[c]!=null).map(c=>`${N.esc(c)}: ${N.num(v.csv[c], Math.abs(v.csv[c])<10?2:0)}`).join('<br>')||'Sin valores este día.'}</p></div>`);
   el('resumenDia').innerHTML = b.join('');
   el('resumenDia').querySelectorAll('[data-ev]').forEach(x=>x.addEventListener('click', ()=>seleccionarEvento(+x.dataset.ev, false)));
+  el('resumenDia').querySelectorAll('[data-dga]').forEach(x=>x.addEventListener('click', ()=>{ const [id,i] = x.dataset.dga.split('|'), e = dgaCerca[id][+i]; if (!mapa) return;
+    panel && panel.fijar('estaciones_dga', true); mapa.setView([e.lat, e.lon], 12); L.popup({maxWidth:300}).setLatLng([e.lat, e.lon]).setContent(N.popupDGA(e.f.properties)).openOn(mapa); el('mapa').scrollIntoView({behavior:'smooth', block:'center'}); }));
   el('resumenDia').querySelectorAll('[data-cam-ir]').forEach(x=>x.addEventListener('click', ()=>irA(N.parseFecha(x.dataset.camIr))));
   el('resumenDia').querySelectorAll('[data-cam-foto]').forEach(x=>x.addEventListener('click', ()=>{ const [id, k] = x.dataset.camFoto.split('|'); fotoElegida[id+f] = +k; resumen(); }));
   el('resumenDia').querySelectorAll('[data-zona]').forEach(x=>x.addEventListener('click', ()=>elegirZona(x.dataset.zona)));
@@ -936,6 +938,19 @@ function bloqueCamara(c, f, x){
   return `<div>${tit}<div class="foto-cam"><a href="${N.esc(ft.img)}" target="_blank" rel="noopener" title="Abrir la foto en grande"><img src="${N.esc(ft.img)}" alt="Foto del ${N.esc(c.mira.nombre)} del ${corto(N.parseFecha(f))}" loading="lazy"></a>
     <div class="pie-foto">${nav}<span>cielo: ${N.esc(ft.c||'sin dato')}</span></div></div>
     <dl class="niveles-cam"><dt>${N.esc(c.zonas.provincia)}</dt><dd>${textoNivel(c, ft.p)}</dd><dt>${N.esc(c.zonas.derecha)}</dt><dd>${textoNivel(c, ft.r)}</dd><dt>${N.esc(c.zonas.fondo)}</dt><dd>${ft.fo==null?'sin observar':ft.fo?'con nieve':'sin nieve'}</dd></dl></div>`;
+}
+/* Estaciones DGA vigentes cerca de cada cámara (a menos de 8 km de la cámara o del cerro que mira). */
+const dgaCerca = {};
+N.cargarCapa('estaciones_dga').then(({fc})=>{
+  const est = N.estacionesDGA(fc).filter(f=>f.properties.vigente);
+  CAMS.forEach(c=>{ dgaCerca[c.id] = est.map(f=>{ const [lon,lat] = f.geometry.coordinates, d = Math.min(N.distanciaKm({lat,lon}, c), N.distanciaKm({lat,lon}, c.mira)); return {f, lat, lon, d:N.distanciaKm({lat,lon}, c.mira)}; })
+    .filter(x=>Math.min(x.d, N.distanciaKm({lat:x.lat,lon:x.lon}, c))<=8).sort((a,b)=>a.d-b.d); });
+  resumen();
+}).catch(()=>{});
+function bloqueDGA(c){
+  const l = dgaCerca[c.id]; if (!l || !l.length) return '';
+  const tipo = p => p.vigentes.map(t=>{ const x = N.TIPOS_DGA.find(z=>z[0]===t); return x ? x[2] : t; }).join(', ');
+  return `<div class="clima-cam"><h4>Estaciones DGA cercanas</h4>${l.map((x,i)=>`<div class="small" style="margin:2px 0"><button type="button" class="enlace" data-dga="${c.id}|${i}" style="font:inherit;background:none;border:0;padding:0;color:var(--hielo);cursor:pointer;text-decoration:underline">${N.esc(x.f.properties.nombre)}</button>: ${N.esc(tipo(x.f.properties))}${x.f.properties.en_linea?'; en línea':''}; ${N.num(x.d,1)} km del ${N.esc(c.mira.nombre)}</div>`).join('')}<p class="vacio" style="margin-top:2px">Sus datos se consultan en la DGA (enlace en cada estación del mapa).</p></div>`;
 }
 function bloqueClima(c, f){
   const cl = climaDe(c, f.slice(0,4)), m = climaDia(c, f);

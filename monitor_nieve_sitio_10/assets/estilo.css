@@ -95,6 +95,9 @@ tbody tr.clic:hover{background:#F2F6F9}
 .mk-faena{width:11px;height:11px;background:#B07A2A;border:1.5px solid #fff;transform:rotate(45deg);box-shadow:0 0 0 1px #6B4A2A;margin:1px}
 .mk-faena.inactiva{background:#fff;box-shadow:0 0 0 1.5px #B07A2A}
 .mk-relave{width:9px;height:9px;border-radius:50%;background:#fff;border:2.5px solid #6B4A2A}
+.mk-dga{width:10px;height:10px;border-radius:50%;background:var(--c,#1F6FB2);border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35);margin:1px}
+.mk-dga.en-linea{box-shadow:0 0 0 2px #1B2530}
+.mk-dga.suspendida{background:#fff;border:2px solid var(--c,#1F6FB2);opacity:.75}
 .mk-volcan{width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-bottom:14px solid var(--roca);filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)}
 .chip-estudio{font:600 .72rem "Archivo",sans-serif;font-stretch:87.5%;background:#fff;color:#4B3482;border:1.5px dashed #8D6CCB;border-radius:var(--r-s);padding:0 5px;white-space:nowrap;transform:translate(-50%,-50%);cursor:pointer}
 .mk-fuente{width:13px;height:13px;background:var(--fuente);border:2px solid #fff;border-radius:2px;box-shadow:0 0 0 1px var(--fuente)}

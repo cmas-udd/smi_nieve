@@ -24,7 +24,7 @@ La vista por fecha acepta `fechas.html?evento=ID` y `fechas.html?fecha=AAAA-MM-D
 | Subcuencas y cuencas | División de cuencas DGA, servicio ArcGIS del MMA (`SIMBIO_DIVISION_CUENCA`) | ninguno |
 | Ríos | Red hidrográfica MOP 1:250.000 (`MAPA_BASE/RED_HIDROGRAFICA`) | OpenStreetMap |
 | Caminos | Red vial MOP, Dirección de Vialidad | Red vial estructurante MOP, luego OpenStreetMap |
-| Estaciones fluviométricas | DGA, servicio de alertas de crecida | ninguno |
+| Estaciones DGA | Red Hidrométrica DGA (archivo del sitio, `datos/estaciones_dga.geojson`) | servicio ArcGIS del MOP `DGA/Red_Hidrometrica` |
 | Faenas mineras | Capa "Faenas mineras" de la IDE de la Superintendencia del Medio Ambiente (empresa, faena, tipo, mineral, situación) | ninguno |
 | Depósitos de relaves | Catastro de relaves de SERNAGEOMIN, publicado por la SMA (apagada por defecto) | ninguno |
 | Volcanes activos | Ranking de riesgo de volcanes activos de SERNAGEOMIN | lista fija: Tupungato, Tupungatito, San José y Maipo |
@@ -36,6 +36,17 @@ python herramientas/descargar_capas.py
 ```
 
 El script usa solo la biblioteca estándar de Python, guarda en `datos/` las subcuencas, cuencas, ríos, caminos, faenas, relaves y volcanes, y luego hay que subir esa carpeta al repositorio. El panel "Capas" de cada mapa indica de qué fuente se cargó cada capa.
+
+## Estaciones DGA
+
+Las dos páginas tienen la capa "Estaciones DGA" (en Predicción parte apagada). Son las 154 estaciones de la Red Hidrométrica de la DGA dentro del área de estudio, de los tipos que sirven para la nieve: fluviométricas, meteorológicas, nivométricas, glaciológicas, lagos y embalses y sedimentométricas (102 vigentes). Se dejaron fuera las de calidad de aguas y control de nivel de pozos.
+
+- Color según lo que mide: morado nieve, azul caudal, verde agua glaciar, naranjo meteorología, azul oscuro embalse, café sedimentos. Borde oscuro: transmite en línea al mapa SAT de la DGA (57 estaciones). Las suspendidas se dibujan huecas.
+- En el panel Capas se elige ver solo las vigentes o también las suspendidas, y filtrar por tipo.
+- Al hacer clic: código BNA, qué mide, desde cuándo, altitud, subcuenca, área drenada y enlaces a los datos en línea y a los datos históricos de la DGA.
+- En "Datos por fecha", el bloque de la cámara lista las estaciones vigentes cercanas (Quebrada Ramón en recinto EMOS, Mapocho en Los Almendros, río Molina, Cerro Calán, entre otras); al hacer clic en una, el mapa va a esa estación.
+
+`datos/estaciones_dga.geojson` sale de los servicios ArcGIS del MOP `DGA/Red_Hidrometrica` (ficha de cada estación) y `DGA/ALERTAS` (estaciones en línea), agrupado por código BNA. Si el archivo falta, la página consulta `DGA/Red_Hidrometrica` en vivo.
 
 ## Grilla sobre toda el área de estudio
 
@@ -180,4 +191,5 @@ herramientas/gee_embeddings_cambio.js
 herramientas/preparar_camara.py   fotos de cámaras fijas
 datos/camaras.js, datos/camaras/   fotos y observaciones de las cámaras, dataset diario
 datos/meteo_camaras.js            clima diario del cerro que mira cada cámara (ERA5)
+datos/estaciones_dga.geojson      estaciones de la Red Hidrométrica DGA en el área de estudio
 ```
