@@ -8,6 +8,11 @@ Entradas aceptadas (valores 0 = nubes o sin dato, 1 = sin nieve, 2 = nieve):
      "nieve" (nubes rellenadas en GEE) y "nieve_sin_relleno" (tal como se ve).
      Si la carpeta trae linea_nieve_*.csv, también se procesa la línea de nieve.
   b) un GeoTIFF con una banda por día llamada dAAAA_MM_DD (formato anterior).
+  c) una carpeta con un GeoTIFF por día, MODIS_AAAAMMDD.tif, exportado de MOD10A1 con las
+     bandas NDSI_Snow_Cover (nubes como NaN), elevation y aspect. Aquí el script hace todo:
+     nieve si NDSI_Snow_Cover >= UMBRAL_NDSI, relleno de nubes con el día despejado más
+     cercano (hasta RELLENO_DIAS antes o después) y línea de nieve por celda y ladera con el
+     método de cota óptima, igual que el CSV de GEE.
 
 Salida en datos/:
   nieve_AAAA.js     todo el año en un archivo: fechas, grilla, estadísticas diarias,
@@ -25,6 +30,7 @@ Uso (desde la carpeta del sitio):
   python herramientas/preparar_nieve.py nieve_linea_diaria/
   python herramientas/preparar_nieve.py nieve_imagen_2023_jun_oct.tif
   python herramientas/preparar_nieve.py carpeta/ --linea otra_linea.csv
+  python herramientas/preparar_nieve.py MODIS/          (carpeta con MODIS_AAAAMMDD.tif)
 
 Requiere: numpy y rasterio (pip install numpy rasterio).
 """
@@ -45,6 +51,15 @@ from rasterio.warp import Resampling, calculate_default_transform, reproject, tr
 NIEVE_MIN_PCT = 2.0      # con menos nieve visible, la "línea" queda en la cumbre de la zona: se marca sin_nieve
 ERROR_DUDOSO_PCT = 15.0  # sobre este error de clasificación la línea se muestra como dudosa
 PIXELES_MIN = 1000       # zonas más chicas (unos 250 km²) no se muestran por defecto
+
+# Solo para carpetas MODIS_AAAAMMDD.tif (formato c):
+UMBRAL_NDSI = 40         # NDSI_Snow_Cover desde el que un píxel cuenta como nieve (igual que gee_embeddings_cambio.js)
+RELLENO_DIAS = 3         # una nube se rellena con el día despejado más cercano, hasta 3 días antes o después
+CELDA_GRADOS = 0.25      # tamaño de las celdas donde se calcula la línea de nieve
+ALTURA_MIN_CELDA = 2000  # una celda se usa si tiene al menos PIXELES_ALTOS_MIN píxeles sobre esta altura
+PIXELES_ALTOS_MIN = 300
+DESPEJADO_MIN = 200      # píxeles sin nubes que necesita una celda para calcular la línea
+NUBES_MAX_PCT = 50.0     # sobre este % de nubes (después del relleno) la línea queda como "nubes"
 
 
 def fecha_de(texto):
@@ -84,6 +99,117 @@ def leer_tif(ruta):
                 raise SystemExit(f"La banda {i + 1} no tiene fecha en el nombre ({n!r}); se esperaba dAAAA_MM_DD.")
             fechas.append(f)
         return fechas, src.read(), None, (src.crs, src.transform, src.width, src.height, src.bounds, src.res)
+
+
+def leer_modis(carpeta):
+    """Carpeta con MODIS_AAAAMMDD.tif (MOD10A1). Devuelve clases crudas, rellenas, perfil y el terreno."""
+    archivos = sorted(glob.glob(os.path.join(carpeta, "MODIS_*.tif")))
+    fechas, crudas, perfil, elev, aspecto = [], [], None, None, None
+    for f in archivos:
+        m = re.search(r"MODIS_(\d{4})(\d{2})(\d{2})", os.path.basename(f))
+        if not m:
+            continue
+        with rasterio.open(f) as src:
+            if perfil is None:
+                perfil = (src.crs, src.transform, src.width, src.height, src.bounds, src.res)
+            elif (src.width, src.height, src.transform) != (perfil[2], perfil[3], perfil[1]):
+                raise SystemExit(f"{os.path.basename(f)} no tiene la misma grilla que el primer archivo")
+            n = list(src.descriptions)
+            ndsi = src.read(n.index("NDSI_Snow_Cover") + 1).astype("float32")
+            if elev is None:
+                elev = src.read(n.index("elevation") + 1).astype("float32")
+                aspecto = src.read(n.index("aspect") + 1).astype("float32") if "aspect" in n else None
+        c = np.zeros(ndsi.shape, np.uint8)
+        ok = np.isfinite(ndsi) & np.isfinite(elev)
+        c[ok & (ndsi < UMBRAL_NDSI)] = 1
+        c[ok & (ndsi >= UMBRAL_NDSI)] = 2
+        crudas.append(c); fechas.append(f"{m.group(1)}-{m.group(2)}-{m.group(3)}")
+    if not fechas:
+        raise SystemExit("La carpeta no tiene archivos MODIS_AAAAMMDD.tif")
+    orden = np.argsort(fechas)
+    fechas = [fechas[i] for i in orden]
+    cruda = np.stack([crudas[i] for i in orden])
+    # Relleno de nubes: el día despejado más cercano, primero el anterior (k días antes, luego k días después).
+    rellena = cruda.copy()
+    for k in range(1, RELLENO_DIAS + 1):
+        for d in (-k, k):
+            for i in range(len(fechas)):
+                j = i + d
+                if 0 <= j < len(fechas):
+                    hueco = (rellena[i] == 0) & (cruda[j] > 0)
+                    rellena[i][hueco] = cruda[j][hueco]
+    return fechas, cruda, rellena, perfil, elev, aspecto
+
+
+def linea_desde_modis(fechas, clases, cruda, perfil, elev, aspecto, anio, origen):
+    """Línea de nieve diaria por celda y ladera, método de cota óptima (mínimo error de clasificación)."""
+    from rasterio.warp import transform as transformar
+    crs, tr, W, H = perfil[0], perfil[1], perfil[2], perfil[3]
+    cols, filas = np.meshgrid(np.arange(W) + 0.5, np.arange(H) + 0.5)
+    xs, ys = tr * (cols.ravel(), filas.ravel())
+    lon, lat = transformar(crs, "EPSG:4326", list(xs), list(ys))
+    lon = np.array(lon).reshape(H, W); lat = np.array(lat).reshape(H, W)
+    valido = np.isfinite(elev)
+    ci = np.floor((lat - lat[valido].min()) / CELDA_GRADOS).astype(int)
+    cj = np.floor((lon - lon[valido].min()) / CELDA_GRADOS).astype(int)
+    norte = np.zeros(elev.shape, bool)
+    if aspecto is not None:
+        norte = np.isfinite(aspecto) & ((aspecto >= 270) | (aspecto < 90))
+    LADERAS, CALIDADES = ["todas", "norte", "sur"], ["ok", "dudosa", "nubes", "sin_nieve", "sin_datos"]
+    bins = np.arange(0, 7050, 50)
+    zonas, mascaras = [], []
+    for a in sorted(set(zip(ci[valido], cj[valido]))):
+        z = valido & (ci == a[0]) & (cj == a[1])
+        if z.sum() < PIXELES_MIN or (elev[z] >= ALTURA_MIN_CELDA).sum() < PIXELES_ALTOS_MIN:
+            continue
+        la, lo = float(lat[z].mean()), float(lon[z].mean())
+        zonas.append({"id": f"Celda {la:.2f}, {lo:.2f}", "lat": round(la, 2), "lon": round(lo, 2), "nombre": "",
+                      "pixeles": int(z.sum()), "pequena": False})
+        mascaras.append(z)
+    eb = np.clip(np.digitize(np.nan_to_num(elev), bins) - 1, 0, len(bins) - 1)
+    datos = []
+    for i, f in enumerate(fechas):
+        c = clases[i]
+        for zi, z in enumerate(mascaras):
+            for li, lad in enumerate(LADERAS):
+                m = z if lad == "todas" else (z & norte if lad == "norte" else z & ~norte & np.isfinite(aspecto if aspecto is not None else elev))
+                n = int(m.sum())
+                if n == 0:
+                    continue
+                nie, sin = m & (c == 2), m & (c == 1)
+                nn, ns = int(nie.sum()), int(sin.sum())
+                desp = nn + ns
+                nub = round(100 * (n - desp) / n, 1)
+                if desp < DESPEJADO_MIN:
+                    datos.append([i, zi, li, None, CALIDADES.index("sin_datos" if nub < NUBES_MAX_PCT else "nubes"), None, nub, None]); continue
+                hn = np.bincount(eb[nie], minlength=len(bins)); hs = np.bincount(eb[sin], minlength=len(bins))
+                # error(z) = nieve bajo z + sin nieve sobre o en z
+                err = np.cumsum(np.r_[0, hn])[:-1] + (ns - np.cumsum(np.r_[0, hs])[:-1])
+                # solo cotas dentro del rango de alturas despejadas de la zona: si todo tiene nieve,
+                # la línea queda en el punto más bajo (y no a medio camino hacia el nivel del mar)
+                usados = np.flatnonzero(hn + hs)
+                rango = np.arange(usados.min(), usados.max() + 2)
+                rango = rango[rango < len(bins)]
+                k = rango[np.flatnonzero(err[rango] == err[rango].min())]
+                linea = float(bins[int(round(k.mean()))])
+                nie_pct = round(100 * nn / desp, 1)
+                cal = "nubes" if nub > NUBES_MAX_PCT else "ok"
+                datos.append([i, zi, li, linea if cal != "nubes" else None, CALIDADES.index(cal), nie_pct, nub,
+                              round(100 * float(err[rango].min()) / desp, 1)])
+    out = {"anio": anio, "archivo_origen": origen, "metodo": "cota óptima sobre MOD10A1 con nubes rellenadas", "fechas": fechas,
+           "zonas": zonas, "laderas": LADERAS, "calidades": CALIDADES,
+           "reglas": {"nieve_min_pct": NIEVE_MIN_PCT, "error_dudoso_pct": ERROR_DUDOSO_PCT, "pixeles_min": PIXELES_MIN,
+                      "umbral_ndsi": UMBRAL_NDSI, "relleno_dias": RELLENO_DIAS, "celda_grados": CELDA_GRADOS, "nubes_max_pct": NUBES_MAX_PCT},
+           "columnas": ["fecha", "zona", "ladera", "linea_m", "calidad", "nieve_pct", "nube_pct", "error_pct"], "datos": datos}
+    # misma revisión de calidad que el CSV de GEE
+    corregidas = 0
+    for d in out["datos"]:
+        if d[4] == 0 and d[5] is not None and d[5] < NIEVE_MIN_PCT:
+            d[3], d[4] = None, CALIDADES.index("sin_nieve"); corregidas += 1
+        elif d[4] == 0 and d[7] is not None and d[7] > ERROR_DUDOSO_PCT:
+            d[4] = CALIDADES.index("dudosa")
+    print(f"línea de nieve: {len(zonas)} celdas de {CELDA_GRADOS}°, {len(fechas)} días; {corregidas} pasaron a sin_nieve")
+    return out
 
 
 def a_mercator(pila, perfil):
@@ -173,7 +299,13 @@ def main():
     ap.add_argument("--salida", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "datos"))
     args = ap.parse_args()
 
-    if os.path.isdir(args.entrada):
+    linea_modis, relleno = None, "gee"
+    if os.path.isdir(args.entrada) and glob.glob(os.path.join(args.entrada, "MODIS_*.tif")):
+        fechas, cruda, gee, perfil, elev, aspecto = leer_modis(args.entrada)
+        relleno = "temporal"
+        linea_modis = linea_desde_modis(fechas, gee, cruda, perfil, elev, aspecto, args.anio or int(fechas[0][:4]),
+                                        os.path.basename(os.path.normpath(args.entrada)))
+    elif os.path.isdir(args.entrada):
         fechas, cruda, gee, perfil = leer_carpeta(args.entrada)
         if not args.linea:
             csvs = sorted(glob.glob(os.path.join(args.entrada, "linea_nieve_*.csv")))
@@ -193,23 +325,30 @@ def main():
     este, sur = oeste + tr.a * W, norte + tr.e * H
     lon_o, lat_s, lon_e, lat_n = transform_bounds("EPSG:3857", "EPSG:4326", oeste, sur, este, norte)
     meta = {
-        "anio": anio, "fuente": "MODIS (Google Earth Engine)", "archivo_origen": os.path.basename(os.path.normpath(args.entrada)),
+        "anio": anio, "fuente": "MODIS (Google Earth Engine)" if relleno == "gee" else f"MODIS MOD10A1 (NDSI_Snow_Cover >= {UMBRAL_NDSI})",
+        "relleno_metodo": relleno, "relleno_dias": RELLENO_DIAS if relleno == "temporal" else None, "archivo_origen": os.path.basename(os.path.normpath(args.entrada)),
         "clases": {"0": "nubes o sin dato", "1": "sin nieve", "2": "nieve"}, "relleno_gee": gee is not None,
         "W": W, "H": H, "crs": "EPSG:3857", "mercator": [oeste, sur, este, norte],
         "latlon": [lon_o, lat_s, lon_e, lat_n], "km2_px_origen": km2,
         "fechas": fechas, "stats": estadisticas(fechas, cruda, gee, km2),
     }
-    linea = preparar_linea(args.linea, anio) if args.linea else None
+    linea = linea_modis or (preparar_linea(args.linea, anio) if args.linea else None)
     datos = {"meta": meta, "cruda": base64.b64encode(b_cruda).decode(),
              "gee": base64.b64encode(b_gee).decode() if b_gee else None, "linea": linea}
     with open(base + ".js", "w", encoding="utf-8") as fh:
         fh.write(f"/* Nieve MODIS {anio}: generado por herramientas/preparar_nieve.py */\n")
         fh.write("window.NIEVE_ANIO=window.NIEVE_ANIO||{};\n")
         fh.write(f"window.NIEVE_ANIO[{anio}]=" + json.dumps(datos, ensure_ascii=False, separators=(",", ":")) + ";\n")
-    print(f"{len(fechas)} días de {fechas[0]} a {fechas[-1]}, grilla {W} x {H}" + (", con relleno de GEE" if gee is not None else ""))
+    print(f"{len(fechas)} días de {fechas[0]} a {fechas[-1]}, grilla {W} x {H}" + (", con nubes rellenadas" if gee is not None else ""))
     print(f"listo: {base}.js ({os.path.getsize(base + '.js') / 1e6:.1f} MB)")
     # años disponibles: todos los nieve_AAAA.js de la carpeta
     anios = sorted(int(m.group(1)) for f in os.listdir(args.salida) for m in [re.fullmatch(r"nieve_(\d{4})\.js", f)] if m)
+    # conserva los años que ya estaban en el índice aunque su archivo no esté en esta carpeta
+    ruta_ind = os.path.join(args.salida, "nieve_indice.js")
+    if os.path.exists(ruta_ind):
+        previo = re.search(r"\[(.*?)\]", open(ruta_ind, encoding="utf-8").read())
+        if previo and previo.group(1).strip():
+            anios = sorted(set(anios) | {int(x) for x in previo.group(1).split(",") if x.strip()})
     with open(os.path.join(args.salida, "nieve_indice.js"), "w", encoding="utf-8") as fh:
         fh.write(f"window.NIEVE_INDICE={json.dumps(anios)};\n")
     print(f"datos/nieve_indice.js: {anios}")

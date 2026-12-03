@@ -367,8 +367,13 @@ async function cargarNieve(anio){
 function clase(d, i){ return (nieve.pk[d*nieve.fila + (i>>2)] >> ((i&3)<<1)) & 3; }
 function claseG(d, i){ return (nieve.pkG[d*nieve.fila + (i>>2)] >> ((i&3)<<1)) & 3; }
 function modoNubes(){ return est.nubes==='gee' && !nieve.pkG ? 'ultimo' : est.nubes; }
+/* Relleno de nubes del año: hecho en GEE (2023) o por preparar_nieve.py con el día despejado más cercano (2025). */
+function rellenoTemporal(){ return !!(nieve.meta && nieve.meta.relleno_metodo==='temporal'); }
+function txtRelleno(){ return rellenoTemporal() ? `relleno con el día despejado más cercano (±${nieve.meta.relleno_dias||3} días)` : 'relleno de GEE'; }
 const TEXTO_NUBES = {
-  gee: ['nubes rellenadas en GEE', 'Blanco: nieve vista hoy. Celeste: nieve que GEE rellenó bajo las nubes. Gris: nubes sin rellenar. Sin color: sin nieve.'],
+  get gee(){ return rellenoTemporal()
+    ? [`nubes rellenadas con el día despejado más cercano (±${nieve.meta.relleno_dias||3} días)`, 'Blanco: nieve vista hoy. Celeste: nieve vista un día cercano, hoy bajo nubes. Gris: nubes sin rellenar. Sin color: sin nieve.']
+    : ['nubes rellenadas en GEE', 'Blanco: nieve vista hoy. Celeste: nieve que GEE rellenó bajo las nubes. Gris: nubes sin rellenar. Sin color: sin nieve.']; },
   ultimo: ['nubes rellenadas con el último día despejado', 'Blanco: nieve vista hoy. Celeste: nieve vista antes, hoy bajo nubes. Gris: aún sin dato. Sin color: sin nieve.'],
   cruda: ['tal como se ve, sin rellenar', 'Blanco: nieve. Gris: nubes. Sin color: sin nieve.']
 };
@@ -546,7 +551,7 @@ if (mapa){
     if (b){ b.setAttribute('aria-pressed', e.target.checked); if (id==='eventos') e.target.checked ? capas.sel.addTo(mapa) : capas.sel.remove(); }
   });
   const ctl = panel.control('nieve');
-  ctl.innerHTML = '<select id="optNubes" aria-label="Cómo mostrar las nubes"><option value="gee">Nubes rellenadas en GEE</option><option value="ultimo">Rellenar con el último día despejado</option><option value="cruda">Sin rellenar</option></select>';
+  ctl.innerHTML = '<select id="optNubes" aria-label="Cómo mostrar las nubes"><option value="gee">Nubes rellenadas (GEE o día cercano)</option><option value="ultimo">Rellenar con el último día despejado</option><option value="cruda">Sin rellenar</option></select>';
   el('optNubes').value = est.nubes;
   el('optNubes').addEventListener('change', e=>{ est.nubes = e.target.value; N.guardado.escribir('fechas.nubes', est.nubes); pintarDia(); });
   CAMS.forEach(c=>{
@@ -717,7 +722,7 @@ const LEYENDAS = {
   pp: ()=>[[N.COL.hielo, 'ERA5', 'cuadro']].concat(!met.datos && DIAS.some(t=>NB_DIA[iso(t)]) ? [[N.COL['roca-3'], 'tabla del notebook', 'cuadro']] : []),
   linea: ()=>[[N.COL.roca, 'toda la zona', 'linea'], [N.COL['cat-b'], 'ladera norte', 'linea'], [N.COL['cat-c'], 'ladera sur', 'linea'], [N.COL['roca-3'], 'dudosa (error alto)', 'hueco']],
   iso: ()=>[[N.COL.e3, 'media del día', 'linea'], [N.COL['cat-a'], 'en las horas con lluvia', 'punto']].concat(lineaN.meta ? [[N.COL.roca, 'línea de nieve observada', 'cuadro-punto']] : []).concat(DIAS.some(t=>NB_DIA[iso(t)]) ? [[N.COL['roca-3'], 'notebook 2022', 'discontinua']] : []),
-  nieve: ()=>[[N.COL.e1, 'vista ese día', 'cuadro'], [N.COL.hielo, 'último día despejado', 'linea']].concat(nieve.pkG ? [[N.COL['cat-d'], 'relleno de GEE', 'discontinua']] : []),
+  nieve: ()=>[[N.COL.e1, 'vista ese día', 'cuadro'], [N.COL.hielo, 'último día despejado', 'linea']].concat(nieve.pkG ? [[N.COL['cat-d'], txtRelleno(), 'discontinua']] : []),
   alb: ()=>N.BANDAS.map(b=>[b.col, b.nom, 'linea']),
   v5: ()=>Object.values(TIPOS_V5).map(t=>[t.col, t.corto, 'punto']),
   cpp: f=>[[N.COL['roca-3'], 'total', 'cuadro'], [N.COL.hielo, 'lluvia a 1.900 m', 'cuadro'], [N.COL['cat-a'], 'lluvia sobre nieve vista por la cámara', 'cuadro-punto']],
@@ -872,7 +877,7 @@ function tooltipDia(t){
   if (v.pp!=null) l.push(`<div>Precipitación ${N.num(v.pp,1)} mm; isoterma ${N.num(v.iso)} m${v.isoP!=null?', con lluvia '+N.num(v.isoP)+' m':''}</div>`);
   else if (v.ppNb!=null) l.push(`<div>Notebook: ${N.num(v.ppNb,1)} mm; isoterma ${N.num(v.isoNb)} m</div>`);
   if (v.linea) l.push(`<div>Línea de nieve (${N.esc(nomZona(est.zona))}): ${textoLinea(v.linea.todas)}; norte ${textoLinea(v.linea.norte)}, sur ${textoLinea(v.linea.sur)}</div>`);
-  if (v.nie!=null) l.push(`<div>Nieve vista ${N.num(v.nie)} km²${v.gnie!=null?', relleno GEE '+N.num(v.gnie)+' km²':''}, último despejado ${N.num(v.rnie)} km²; nubes ${N.num(v.nub)} %</div>`);
+  if (v.nie!=null) l.push(`<div>Nieve vista ${N.num(v.nie)} km²${v.gnie!=null?', '+txtRelleno()+' '+N.num(v.gnie)+' km²':''}, último despejado ${N.num(v.rnie)} km²; nubes ${N.num(v.nub)} %</div>`);
   if (v.albedo) l.push(`<div>Albedo: ${Object.entries(v.albedo).map(([k,a])=>k+' '+N.num(a,2)).join(', ')}</div>`);
   if (v.v5) l.push(v.v5.map(r=>`<div>V5: ${N.esc((TIPOS_V5[r.e]||{}).corto||r.e)} en ${r.b} (confianza ${N.esc(r.c.toLowerCase())})</div>`).join(''));
   if (v.clima) CAMS.forEach(c=>{ const m = v.clima[c.id]; if (m) l.push(`<div>${N.esc(c.mira.nombre)}: ${N.num(m.pp_mm,1)} mm (lluvia a 1.900 m ${N.num(m.lluvia_media_mm,1)} mm); isoterma ${N.num(m.iso_med)} m${m.iso_con_pp!=null?', con precipitación '+N.num(m.iso_con_pp)+' m':''}; cumbre ${N.num(m.t_min_cumbre,1)} a ${N.num(m.t_max_cumbre,1)} °C${m.ros && m.ros.mm>0?'; posible lluvia sobre nieve '+N.num(m.ros.mm,1)+' mm':''}</div>`); });
@@ -892,7 +897,7 @@ function resumen(){
   CAMS.forEach(c=>{ if (camFechas(c, String(est.anio)).length || climaDe(c, est.anio)) b.push(bloqueCamara(c, f, v.cam && v.cam[c.id]).replace(/<\/div>$/, bloqueClima(c, f)+bloqueDGA(c)+'</div>')); });
   // nieve
   if (v.nie!=null){
-    let h = `<div><h3>Nieve MODIS</h3><div class="kpis"><div class="kpi"><div class="v">${N.num(v.nie)}</div><div class="e">km² de nieve vista</div></div><div class="kpi"><div class="v">${N.num(v.nub)} %</div><div class="e">del área bajo nubes</div></div><div class="kpi"><div class="v">${N.num(modoNubes()==='gee' && v.gnie!=null ? v.gnie : v.rnie)}</div><div class="e">km² estimados, ${modoNubes()==='gee' && v.gnie!=null ? 'relleno de GEE' : 'último día despejado'}</div></div></div>`;
+    let h = `<div><h3>Nieve MODIS</h3><div class="kpis"><div class="kpi"><div class="v">${N.num(v.nie)}</div><div class="e">km² de nieve vista</div></div><div class="kpi"><div class="v">${N.num(v.nub)} %</div><div class="e">del área bajo nubes</div></div><div class="kpi"><div class="v">${N.num(modoNubes()==='gee' && v.gnie!=null ? v.gnie : v.rnie)}</div><div class="e">km² estimados, ${modoNubes()==='gee' && v.gnie!=null ? txtRelleno() : 'último día despejado'}</div></div></div>`;
     if (est.px && nieve.meta) h += historial();
     else h += '<p class="vacio" style="margin-top:6px">Haz clic en el mapa para ver el historial de nieve de ese punto.</p>';
     b.push(h+'</div>');

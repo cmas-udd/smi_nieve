@@ -96,9 +96,23 @@ pip install numpy rasterio
 python herramientas/preparar_nieve.py nieve_linea_diaria/
 ```
 
-El script reproyecta las imágenes a Web Mercator para que calcen con el mapa y guarda en `datos/` un archivo por año, `nieve_AAAA.js` (clases sin rellenar y con relleno de GEE, estadísticas diarias y línea de nieve), y la lista de años en `nieve_indice.js`. Son archivos .js para que la página funcione también abierta desde el computador con doble clic, donde el navegador no deja leer .json ni .bin. También acepta el formato anterior (un GeoTIFF con una banda por día). Ya viene incluido 2023 (junio a octubre).
+El script reproyecta las imágenes a Web Mercator para que calcen con el mapa y guarda en `datos/` un archivo por año, `nieve_AAAA.js` (clases sin rellenar y con relleno de GEE, estadísticas diarias y línea de nieve), y la lista de años en `nieve_indice.js`. Son archivos .js para que la página funcione también abierta desde el computador con doble clic, donde el navegador no deja leer .json ni .bin. También acepta el formato anterior (un GeoTIFF con una banda por día). Ya vienen incluidos 2023 (junio a octubre) y 2025 (junio a agosto).
 
 La fecha se elige en un calendario que marca los días con noticia (con el color del tipo de evento) y lista las noticias del mes. En el mapa, los botones de abajo a la izquierda prenden y apagan la nieve del día, la línea de nieve por zona y los eventos. En el panel Capas se elige cómo mostrar las nubes: relleno de GEE, último día despejado de cada píxel (en tormentas largas muestra la nieve de antes de la tormenta) o sin rellenar.
+
+### 2025: MODIS diario sin pasar por el CSV de GEE
+
+2025 (1 de junio al 31 de agosto) viene de una carpeta con un GeoTIFF por día, `MODIS_AAAAMMDD.tif`, exportado de MOD10A1 con las bandas `NDSI_Snow_Cover` (nubes como vacío), `NDSI`, `Snow_Albedo_Daily_Tile`, `elevation`, `slope`, `aspect` y `TRI`. Con esa carpeta el script hace todo:
+
+```
+python herramientas/preparar_nieve.py MODIS/
+```
+
+- Nieve si `NDSI_Snow_Cover` es 40 o más (el mismo umbral de `gee_embeddings_cambio.js`); bajo 40, sin nieve; vacío, nubes.
+- Relleno de nubes: cada píxel nublado toma el valor del día despejado más cercano, hasta 3 días antes o después (primero el anterior). En la página aparece como "nubes rellenadas con el día despejado más cercano"; 2023 sigue mostrando el relleno de GEE.
+- Línea de nieve por celda de 0,25° (unos 25 km) y ladera, con el mismo método de cota óptima del CSV de GEE, sobre las clases rellenas y las alturas de la banda `elevation`. Se usan las celdas con al menos 1.000 píxeles y 300 sobre 2.000 m (41 celdas). La cota se busca solo entre la altura más baja y la más alta de la celda: si todo está nevado, la línea queda en el punto más bajo. Sobre 50 % de nubes después del relleno, el día queda como "nubes". Después se aplica la misma revisión de calidad de abajo.
+- Las constantes están al inicio del script (`UMBRAL_NDSI`, `RELLENO_DIAS`, `CELDA_GRADOS`, etc.).
+- La tabla `datos/camaras/udd/dataset_2025.csv` suma las columnas `modis_*` con la línea de nieve de la celda que contiene al Cerro Provincia.
 
 Revisión de calidad de la línea de nieve que aplica el script (constantes al inicio de `preparar_nieve.py`):
 
