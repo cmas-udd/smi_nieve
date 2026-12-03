@@ -99,6 +99,55 @@ Las zonas se nombran con la subcuenca DGA que contiene su centro cuando `datos/s
 
 La meteorología de la vista por fecha se pide al reanálisis ERA5 de Open-Meteo desde el navegador (precipitación y temperatura horarias en el punto alto de cada cuenca; la isoterma se estima con 6,5 °C por km) y se guarda en el navegador para no repetir la consulta.
 
+## Cámaras fijas
+
+La vista por fecha muestra las fotos de cámaras fijas que miran la cordillera. Por ahora hay una: la cámara de la Universidad del Desarrollo (San Carlos de Apoquindo), que mira hacia el Cerro Provincia, en la Sierra de Ramón, con fotos del 6 de junio al 15 de noviembre de 2025 (190 fotos en 141 días; la página muestra solo junio a octubre).
+
+- Resumen del día: la foto del día (si hay varias, se pasan con las flechas) y el nivel de nieve observado. Si no hay foto, botones a la foto anterior y siguiente.
+- Línea de tiempo: fila "Nieve vista desde la cámara UDD", con una barra por día para el Cerro Provincia (macizo de la izquierda) y un punto para el cordón de la derecha. Las barras tenues son días con bruma o cielo cubierto.
+- Mapa: la cámara, el Cerro Provincia y la línea de vista (capa "Cámaras fijas").
+- Descarga CSV: columnas `camara_udd_nieve_provincia`, `camara_udd_nieve_derecha`, `camara_udd_nieve_fondo`, `camara_udd_cielo` y `camara_udd_fotos`.
+
+Niveles de nieve, observados a ojo en cada foto: 0 sin nieve, 1 solo la cresta, 2 parte alta, 3 hasta media ladera, 4 hasta el pie del cerro. También se anota si la cumbre del fondo (en el portezuelo) tiene nieve y el cielo (despejado, nubes, bruma o cubierto). El valor del día es el máximo de sus fotos. La hora del sello de la cámara no se usa porque el reloj está desfasado; solo cuenta el día.
+
+Para agregar otro timelapse:
+
+```
+pip install opencv-python-headless numpy pytesseract
+python herramientas/preparar_camara.py timelapse.mp4 --camara udd --anio 2026
+```
+
+La primera vez crea `datos/camaras/udd/observaciones_2026.csv` con la fecha leída del sello de cada foto. Se revisan las fechas y se completan los niveles, y al correrlo de nuevo alinea las fotos, las guarda en `datos/camaras/udd/` y actualiza `datos/camaras.js`. Las observaciones de 2025 están en `datos/camaras/udd/observaciones_2025.csv`.
+
+### Clima de las cámaras (para pensar en predecir)
+
+Junto a cada cámara se muestra el clima diario del cerro que mira, del reanálisis ERA5 de Open-Meteo, en dos puntos: la cumbre del Cerro Provincia (2.750 m) y la base, junto a la cámara (950 m). La isoterma 0 °C viene del pronóstico histórico de Open-Meteo (`historical-forecast-api`). Días en hora de Chile.
+
+- Resumen del día: precipitación, lluvia según la isoterma a tres alturas, isoterma, temperatura en la cumbre y en la base, humedad, nubes, viento, vapor de agua y CAPE. Si llovió a la altura donde la cámara veía nieve en la foto anterior, aparece un aviso de posible lluvia sobre nieve.
+- Línea de tiempo, bajo la fila de la cámara: precipitación (total y la que cae como lluvia a 1.900 m, con un rombo en los días de posible lluvia sobre nieve), isoterma 0 °C con líneas de referencia en 1.200, 1.900 y 2.750 m, y temperatura mínima a máxima en la cumbre.
+- `datos/meteo_camaras.js` trae 2025 ya calculado (25 de mayo al 30 de noviembre). Para otros años la página pide los datos a Open-Meteo desde el navegador con el mismo cálculo y los guarda en ese navegador, así que se ve el clima del Cerro Provincia en cualquier año aunque no haya fotos.
+
+Cómo se calcula la lluvia a cada altura: en cada hora con precipitación (0,1 mm o más), se cuenta como lluvia en una altura si la isoterma menos 280 m queda sobre ella (el mismo desfase entre isoterma y línea de nieve que usa la predicción). Alturas: pie del cerro 1.200 m, media ladera 1.900 m, cumbre 2.750 m.
+
+Posible lluvia sobre nieve: lluvia en la altura que la cámara veía nevada en la última foto anterior (nivel 1 o 2: cumbre; 3: 1.900 m; 4: 1.200 m). Es un indicador para revisar, no una medición.
+
+`datos/camaras/udd/dataset_2025.csv` es la tabla diaria lista para un notebook: todo el clima, sumas de 3 días, la observación de la cámara de ese día, el nivel previo, el cambio de nivel y la lluvia sobre nieve. Columnas del clima:
+
+| Columna | Qué es |
+|---|---|
+| `pp_mm`, `lluvia_mm`, `nieve_cm`, `horas_pp` | precipitación del día en la cumbre, parte líquida, nieve caída y horas con precipitación |
+| `t_max_cumbre`, `t_min_cumbre`, `t_med_cumbre` | temperatura a 2.750 m (°C) |
+| `t_max_base`, `t_min_base`, `pp_base_mm` | temperatura y precipitación junto a la cámara |
+| `hr_med`, `nubes_med` | humedad relativa y nubosidad medias (%) |
+| `viento_med`, `rafaga_max`, `viento_dir` | viento medio y ráfaga (m/s), dirección dominante (grados, desde donde sopla) |
+| `radiacion_mj` | radiación solar del día (MJ/m²) |
+| `nieve_suelo_era5_cm` | espesor de nieve de ERA5 en la celda (gruesa, de referencia) |
+| `iso_med`, `iso_max`, `iso_min`, `iso_con_pp` | isoterma 0 °C (m): media, máxima, mínima y media en las horas con precipitación |
+| `lluvia_pie_mm`, `lluvia_media_mm`, `lluvia_cumbre_mm` y sus `horas_lluvia_*` | lluvia según la isoterma a 1.200, 1.900 y 2.750 m |
+| `t850_med`, `t700_med` | temperatura a 850 y 700 hPa (°C) |
+| `vapor_max_mm`, `cape_max` | vapor de agua total máximo (señal de río atmosférico) y CAPE máximo |
+| `pron_pp_mm`, `pron_lluvia_mm`, `pron_nieve_cm` | lo mismo según el pronóstico histórico, para comparar con lo que se habría pronosticado |
+
 ## Embeddings y lugares de cambio
 
 `herramientas/gee_embeddings_cambio.js` se pega en el Code Editor de Google Earth Engine. Usa los embeddings anuales de AlphaEarth (`GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL`, 64 bandas, 10 m) para:
@@ -128,4 +177,7 @@ datos/                capas GeoJSON, nieve MODIS por año y catastro en CSV
 herramientas/descargar_capas.py
 herramientas/preparar_nieve.py
 herramientas/gee_embeddings_cambio.js
+herramientas/preparar_camara.py   fotos de cámaras fijas
+datos/camaras.js, datos/camaras/   fotos y observaciones de las cámaras, dataset diario
+datos/meteo_camaras.js            clima diario del cerro que mira cada cámara (ERA5)
 ```
