@@ -144,6 +144,10 @@ python herramientas/preparar_camara.py timelapse.mp4 --camara udd --anio 2026
 
 La primera vez crea `datos/camaras/udd/observaciones_2026.csv` con la fecha leída del sello de cada foto. Se revisan las fechas y se completan los niveles, y al correrlo de nuevo alinea las fotos, las guarda en `datos/camaras/udd/` y actualiza `datos/camaras.js`. Las observaciones de 2025 están en `datos/camaras/udd/observaciones_2025.csv`.
 
+### Episodios de la cámara
+
+`datos/episodios_camaras.js` guarda los episodios que se ven al revisar las fotos día a día, cruzados con ERA5 y MODIS: nevadas cuya nieve baja desaparece en uno o dos días, la nieve que más duró, nevadas que ERA5 calcula y que la cámara no ve, y lluvia en la cumbre. En "Datos por fecha" aparecen como franjas de color en la fila de la cámara, en la ficha del día (con la explicación completa) y como lista del año para saltar a cada uno. La tabla `dataset_2025.csv` y la descarga CSV traen la columna `episodio`. Para agregar uno se copia un bloque del archivo con sus fechas, tipo (`rapido`, `lento`, `no_vista`, `lluvia`), título y texto.
+
 ### Clima de las cámaras (para pensar en predecir)
 
 Junto a cada cámara se muestra el clima diario del cerro que mira, del reanálisis ERA5 de Open-Meteo, en dos puntos: la cumbre del Cerro Provincia (2.750 m) y la base, junto a la cámara (950 m). La isoterma 0 °C viene del pronóstico histórico de Open-Meteo (`historical-forecast-api`). Días en hora de Chile.
