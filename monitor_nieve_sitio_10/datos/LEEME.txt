@@ -4,3 +4,6 @@ subcuencas, cuencas, rios, caminos, faenas, relaves y volcanes.
 lugares_cambio_por_anio.geojson y lugares_cambio.geojson: salen del script de GEE (herramientas/gee_embeddings_cambio.js).
 
 nieve_AAAA.js y nieve_indice.js: nieve diaria MODIS y línea de nieve por año; salen de herramientas/preparar_nieve.py a partir de lo exportado desde GEE.
+
+camaras.js y camaras/: fotos de cámaras fijas por día y observación de nieve; salen de herramientas/preparar_camara.py.
+meteo_camaras.js: clima diario ERA5 (Open-Meteo) del cerro que mira cada cámara. camaras/udd/dataset_2025.csv: cámara y clima por día, para modelar.
