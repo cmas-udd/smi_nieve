@@ -12,16 +12,17 @@
     {centro:'Valle Nevado', nom:'La Góndola', yt:'nFhaQUonFJE', fuente:'https://www.vallenevado.com/es/camaras/'},
     {centro:'Valle Nevado', nom:'Hotel Puerta del Sol', yt:'tmS73xQ4zVc', fuente:'https://www.vallenevado.com/es/camaras/'},
     {centro:'Valle Nevado', nom:'Terraza La Fourchette', yt:'tWNxInShxZI', fuente:'https://www.vallenevado.com/es/camaras/'},
-    {centro:'Valle Nevado', nom:'Bajo Zero', yt:'7oMMz6hvjyw', fuente:'https://www.vallenevado.com/es/camaras/'}
+    {centro:'Valle Nevado', nom:'Bajo Zero', yt:'7oMMz6hvjyw', fuente:'https://www.vallenevado.com/es/camaras/'},
+    {centro:'Portillo', nom:'Laguna del Inca', ipcam:'laguna', fuente:'https://www.skiportillo.com/en/webcams'}
   ];
   const sec = document.createElement('section');
   sec.className = 'cuerpo'; sec.id = 'camarasVivo'; sec.setAttribute('aria-label', 'Cámaras en vivo');
   sec.innerHTML = `
-    <h2>Cámaras en vivo, cuenca alta del Mapocho</h2>
-    <p class="muted small">Transmisiones públicas de YouTube de La Parva, El Colorado y Valle Nevado (Farellones), para mirar la nieve ahora y compararla con el pronóstico por altura. Haz clic en una cámara para cargarla. Las imágenes son de cada centro de esquí; la plataforma no las guarda.</p>
+    <h2>Cámaras en vivo de centros de esquí</h2>
+    <p class="muted small">Transmisiones públicas de La Parva, El Colorado y Valle Nevado (Farellones, cuenca alta del Mapocho) y de Portillo (cuenca del Aconcagua), para mirar la nieve ahora y compararla con el pronóstico por altura. Haz clic en una cámara para cargarla. Las imágenes son de cada centro de esquí. Una foto diaria de cada una se guarda en la rama fotos-camaras del repositorio (ver BITACORA.md).</p>
     <div class="cv-grilla">${CAMS.map((c,i)=>`
       <figure class="cv" data-i="${i}">
-        <button type="button" class="cv-ver" aria-label="Ver ${N.esc(c.centro+', '+c.nom)} en vivo"><img loading="lazy" alt="" src="https://img.youtube.com/vi/${c.yt}/hqdefault.jpg"><span>Ver en vivo</span></button>
+        <button type="button" class="cv-ver" aria-label="Ver ${N.esc(c.centro+', '+c.nom)} en vivo">${c.yt ? `<img loading="lazy" alt="" src="https://img.youtube.com/vi/${c.yt}/hqdefault.jpg">` : ''}<span>Ver en vivo</span></button>
         <figcaption><b>${N.esc(c.centro)}</b> · ${N.esc(c.nom)} · <a href="${c.fuente}" target="_blank" rel="noopener">fuente</a></figcaption>
       </figure>`).join('')}</div>`;
   const css = document.createElement('style');
@@ -39,7 +40,7 @@
     const b = e.target.closest('.cv-ver'); if (!b) return;
     const c = CAMS[+b.closest('.cv').dataset.i];
     const f = document.createElement('iframe');
-    f.src = `https://www.youtube-nocookie.com/embed/${c.yt}?autoplay=1&mute=1`;
+    f.src = c.yt ? `https://www.youtube-nocookie.com/embed/${c.yt}?autoplay=1&mute=1` : `https://g3.ipcamlive.com/player/player.php?alias=${c.ipcam}&autoplay=1`;
     f.title = `${c.centro}, ${c.nom}, en vivo`; f.allow = 'autoplay; encrypted-media; picture-in-picture'; f.allowFullscreen = true;
     b.replaceWith(f);
   });
