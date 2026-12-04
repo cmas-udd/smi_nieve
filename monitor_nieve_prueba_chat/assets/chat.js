@@ -24,6 +24,8 @@ Estilo: español neutro o chileno, sin voseo; respuestas breves y concretas (un 
   .chat-btn{position:fixed;right:18px;bottom:18px;z-index:2000;background:var(--roca,#1B2530);color:#fff;border:0;border-radius:24px;padding:10px 16px;font:600 .92rem "Archivo",sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
   .chat-panel{position:fixed;right:18px;bottom:18px;z-index:2001;width:min(420px,calc(100vw - 36px));height:min(620px,calc(100vh - 36px));background:var(--papel,#fff);border:1px solid var(--neblina-2,#ccd);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.25);display:none;flex-direction:column;font-size:.9rem}
   .chat-panel.on{display:flex}
+  .chat-panel.en-linea{position:static;display:flex;width:auto;height:480px;margin:0;border-radius:0;border-width:1px 0 0;box-shadow:none}
+  .chat-panel.en-linea [data-a=cerrar]{display:none}
   .chat-cab{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid var(--neblina,#e3e6ea)}
   .chat-cab b{font:600 .98rem "Archivo",sans-serif}
   .chat-cab button{background:none;border:0;font-size:1.3rem;cursor:pointer;color:var(--roca-2,#555)}
@@ -60,12 +62,15 @@ Estilo: español neutro o chileno, sin voseo; respuestas breves y concretas (un 
     <div class="chat-msgs" aria-live="polite"></div>
     <div class="chat-sug"></div>
     <div class="chat-pie"><textarea id="chatTxt" placeholder="Escribe tu pregunta sobre lo que estás viendo..."></textarea><button type="button" data-a="enviar">Enviar</button></div>`;
-  document.body.append(btn, p);
+  // Si la página tiene un lugar para el chat (debajo del mapa), va ahí siempre abierto; si no, como botón flotante.
+  const aqui = document.getElementById('chatAqui');
+  if (aqui){ p.classList.add('en-linea'); aqui.appendChild(p); } else document.body.append(btn, p);
   const $ = s => p.querySelector(s), msgs = $('.chat-msgs'), conf = $('.chat-conf');
   const clave = () => N.guardado.leer('ia', '');
   $('#chatModelo').value = N.guardado.leer('chat.modelo', MODELOS[0][0]);
   if (!$('#chatModelo').value) $('#chatModelo').value = MODELOS[0][0];
   $('#chatFoto').checked = N.guardado.leer('chat.foto', true);
+  if (window.CHAT_SIN_FOTO) $('#chatFoto').closest('label').style.display = 'none';
   const mostrarConf = v => { conf.style.display = v ? 'grid' : 'none'; };
   const SUG = window.SUGERENCIAS_CHAT || ['¿Qué está pasando con la nieve este día?', '¿Coinciden la cámara y MODIS?', '¿Hubo condiciones de lluvia sobre nieve?'];
   $('.chat-sug').innerHTML = SUG.map(s=>`<button type="button">${N.esc(s)}</button>`).join('');
@@ -73,6 +78,7 @@ Estilo: español neutro o chileno, sin voseo; respuestas breves y concretas (un 
 
   let historial = [], ocupado = false;
   const agregar = (cls, txt) => { const d = document.createElement('div'); d.className = 'chat-m '+cls; d.textContent = txt; msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight; return d; };
+  if (aqui){ mostrarConf(!clave()); agregar('ia', 'Pregúntame sobre lo que muestra la página en este momento (la fecha, la cuenca, la foto, el clima o la nieve). Respondo solo con esos datos.'); }
 
   btn.addEventListener('click', ()=>{ p.classList.add('on'); btn.style.display = 'none'; mostrarConf(!clave()); if (clave()) $('#chatTxt').focus(); else $('#chatClave').focus();
     if (!msgs.children.length) agregar('ia', 'Pregúntame sobre lo que muestra la página en este momento (la fecha, la cuenca, la foto, el clima o la nieve). Respondo solo con esos datos.'); });
