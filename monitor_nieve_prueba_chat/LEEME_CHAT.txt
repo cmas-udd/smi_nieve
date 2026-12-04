@@ -1,0 +1,27 @@
+Versión de prueba con chat de IA
+================================
+
+Copia completa de monitor_nieve_sitio_10 (al 4 de diciembre de 2026) con un chat agregado.
+La plataforma oficial sigue siendo monitor_nieve_sitio_10 y no se modificó.
+
+Qué se agregó
+- assets/chat.js: botón "Preguntar sobre estos datos" (abajo a la derecha) en Datos por fecha y en Predicción.
+- En fechas.html y en index.html, al final del script de la página, la función window.CONTEXTO_CHAT
+  que arma el texto con lo que la página muestra en ese momento.
+- Aviso amarillo de versión de prueba arriba de cada página.
+
+Cómo funciona
+- Cada persona pega su propia clave de API de Anthropic (engranaje del chat). Es la misma clave
+  que usa "Comentar con IA" en Predicción, guardada solo en ese navegador (localStorage, nieve.ia).
+- Las preguntas van directo del navegador a api.anthropic.com, así que los créditos se cobran a la
+  cuenta dueña de la clave. El sitio no tiene servidor y no ve la clave.
+- En Datos por fecha se envía: fecha, año, cuenca, zona, capas prendidas, el texto del resumen del día
+  y una línea JSON por día para los 10 días antes y después (catastro, meteorología de la cuenca, MODIS,
+  línea de nieve, niveles de la cámara, ERA5 del cerro, posible lluvia sobre nieve, MODIS del Provincia,
+  episodio). Si la casilla está marcada, también la foto de la cámara que se está viendo.
+- En Predicción se envía el texto del panel del lugar elegido y la lista de lugares.
+- El modelo tiene la instrucción de responder solo con esos datos y decir qué falta si no alcanza.
+- Modelos: Haiku (por defecto, el mismo de los comentarios), Sonnet u Opus. Los datos van con caché,
+  así que las preguntas seguidas sobre la misma fecha cuestan menos.
+
+Recomendación: crear en console.anthropic.com una clave solo para esto, con límite de gasto mensual.
