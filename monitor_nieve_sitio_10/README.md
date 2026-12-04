@@ -184,6 +184,14 @@ Posible lluvia sobre nieve: lluvia en la altura que la cámara veía nevada en l
 | `vapor_max_mm`, `cape_max` | vapor de agua total máximo (señal de río atmosférico) y CAPE máximo |
 | `pron_pp_mm`, `pron_lluvia_mm`, `pron_nieve_cm` | lo mismo según el pronóstico histórico, para comparar con lo que se habría pronosticado |
 
+## Disimilitud de embeddings, 2024 a 2025
+
+Capa de los dos mapas (parte apagada): cuánto cambió cada lugar de la zona nival entre los embeddings anuales de 2024 y 2025, calculado en GEE (`disimilitud_nieve_2024_vs_2025.tif`, 10 m, UTM 19S, banda `dissimilarity`, valores entre 0 y 0,48; mediana 0,019 y percentil 95 de 0,05).
+
+- `datos/disimilitud_2024_2025.png` es la misma imagen promediada a 100 m y reproyectada a Web Mercator (1,5 MB en vez de 601 MB). Cada píxel guarda la disimilitud × 1000 (0 a 254) y 255 fuera de la zona nival.
+- La página la colorea de amarillo (0) a rojo oscuro (0,10 o más) y, con la capa prendida, un clic en el mapa muestra el valor del lugar.
+- Para regenerarla con otro GeoTIFF: reproyectar a EPSG:3857 con píxel de 100 m y promedio, multiplicar por 1000, guardar como PNG en escala de grises con 255 como sin dato, y actualizar `DISIMILITUD` al inicio de esa sección de `assets/comun.js` (ancho, alto y esquina superior izquierda).
+
 ## Embeddings y lugares de cambio
 
 `herramientas/gee_embeddings_cambio.js` se pega en el Code Editor de Google Earth Engine. Usa los embeddings anuales de AlphaEarth (`GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL`, 64 bandas, 10 m) para:

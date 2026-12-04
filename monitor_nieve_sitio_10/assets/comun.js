@@ -443,6 +443,8 @@ function capasReferencia(mapa, extra=[], opciones={}){
   ];
   g.cambio = L.layerGroup(); g.susceptibles = L.layerGroup();
   items.push({id:'susceptibles', etiqueta:'Puntos susceptibles (modelo)', muestra:'<span class="punto" style="background:#B4232C;box-shadow:0 0 0 2px #fff"></span>', capa:g.susceptibles});
+  g.disimilitud = L.layerGroup();
+  items.push({id:'disimilitud', etiqueta:'Disimilitud de embeddings, 2024 a 2025', muestra:'<span class="cuadro" style="background:linear-gradient(90deg,#FEC44F,#FB6A4A,#67000D)"></span>', capa:g.disimilitud, activo:false});
   items.push({id:'cambio', etiqueta:'Lugares de cambio (embeddings)', muestra:'<span class="punto" style="background:transparent;border:2.5px solid #FFD84D"></span>', capa:g.cambio});
   if (window.ESTUDIOS){ g.estudios = capaEstudios(); items.push({id:'estudios', etiqueta:'Estudios (papers)', muestra:`<span class="cuadro" style="background:transparent;border:1.5px dashed ${COL.estudio}"></span>`, capa:g.estudios, activo:papersActivos()}); }
   // opciones.apagadas: todas las capas del panel parten apagadas (el usuario las enciende).
@@ -530,6 +532,7 @@ function capasReferencia(mapa, extra=[], opciones={}){
     }).catch(err=>{ panel.estado(k, 'No disponible. '+(err.detalle||[]).join('; ')); panel.deshabilitar(k); });
   });
   pintarEstacionesDGA(g.estaciones_dga, panel);
+  pintarDisimilitud(mapa, g.disimilitud, panel);
   return {grupos:g, panel};
 }
 
@@ -589,6 +592,49 @@ function pintarEstacionesDGA(grupo, panel){
     selV.addEventListener('change', pintar); selT.addEventListener('change', pintar);
     pintar();
   }).catch(err=>{ panel.estado('estaciones_dga', 'No disponible. '+(err.detalle||[]).join('; ')); panel.deshabilitar('estaciones_dga'); });
+}
+
+/* ---------- Disimilitud de embeddings 2024 a 2025 ----------
+   datos/disimilitud_2024_2025.png: grilla de 100 m en Web Mercator (promedio de los píxeles de 10 m del GeoTIFF
+   de GEE), un byte por píxel: valor = disimilitud x 1000 (0 a 254), 255 = sin dato (fuera de la zona nival).
+   Se colorea en el navegador; al hacer clic con la capa prendida muestra el valor del píxel. */
+const DISIMILITUD = {url:'datos/disimilitud_2024_2025.png', W:2154, H:2377, x0:-7891510.824297108, y0:-3849913.3664620784, paso:100,
+  escala:[[0,[255,247,188,40]],[0.02,[254,196,79,115]],[0.04,[251,106,74,180]],[0.07,[203,24,29,215]],[0.10,[103,0,13,240]]]};
+function colorDisimilitud(v){
+  const e = DISIMILITUD.escala; v = Math.max(0, Math.min(e[e.length-1][0], v));
+  for (let i=1; i<e.length; i++) if (v<=e[i][0]){ const [a,ca] = e[i-1], [b,cb] = e[i], t = (v-a)/(b-a); return ca.map((x,k)=>Math.round(x+(cb[k]-x)*t)); }
+  return e[e.length-1][1];
+}
+function pintarDisimilitud(mapa, grupo, panel){
+  const D = DISIMILITUD; let datos = null, cargando = false;
+  const leyenda = `<div class="small" style="margin-top:4px">${D.escala.map(([v,c])=>`<span style="display:inline-block;width:22px;height:9px;background:rgba(${c[0]},${c[1]},${c[2]},${(c[3]/255).toFixed(2)})"></span>`).join('')}<br>0 · 0,02 · 0,04 · 0,07 · 0,10 o más</div>`;
+  panel.estado('disimilitud', 'Cuánto cambió cada lugar de la zona nival entre los embeddings anuales de 2024 y 2025 (GEE). Píxel de 100 m. Clic en el mapa para ver el valor.'+leyenda);
+  const cargar = ()=>{
+    if (datos || cargando) return; cargando = true;
+    const img = new Image();
+    img.onload = ()=>{
+      const cv = document.createElement('canvas'); cv.width = D.W; cv.height = D.H;
+      const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0);
+      const px = cx.getImageData(0, 0, D.W, D.H), v = new Uint8Array(D.W*D.H);
+      for (let i=0; i<v.length; i++){ const b = px.data[i*4]; v[i] = b;
+        if (b===255){ px.data[i*4+3] = 0; continue; }
+        const c = colorDisimilitud(b/1000); px.data[i*4] = c[0]; px.data[i*4+1] = c[1]; px.data[i*4+2] = c[2]; px.data[i*4+3] = c[3]; }
+      cx.putImageData(px, 0, 0); datos = v;
+      const sw = L.CRS.EPSG3857.unproject(L.point(D.x0, D.y0 - D.H*D.paso)), ne = L.CRS.EPSG3857.unproject(L.point(D.x0 + D.W*D.paso, D.y0));
+      L.imageOverlay(cv.toDataURL(), L.latLngBounds(sw, ne), {opacity:.9, interactive:false}).addTo(grupo);
+    };
+    img.onerror = ()=>{ cargando = false; panel.estado('disimilitud', 'No disponible: falta '+D.url+'.'); panel.deshabilitar('disimilitud'); };
+    img.src = D.url;
+  };
+  if (mapa.hasLayer(grupo)) cargar();
+  mapa.on('layeradd', e=>{ if (e.layer===grupo) cargar(); });
+  mapa.on('click', e=>{
+    if (!datos || !mapa.hasLayer(grupo)) return;
+    const p = L.CRS.EPSG3857.project(e.latlng), i = Math.floor((p.x - D.x0)/D.paso), j = Math.floor((D.y0 - p.y)/D.paso);
+    if (i<0 || j<0 || i>=D.W || j>=D.H) return;
+    const b = datos[j*D.W + i];
+    L.popup({maxWidth:260}).setLatLng(e.latlng).setContent(`<div class="pop-titulo">Disimilitud 2024 a 2025</div>${b===255 ? '<span class="muted">Fuera de la zona nival analizada.</span>' : `${num(b/1000, 3)}${b>=254 ? ' o más' : ''}<div class="small muted">Promedio de 100 m. Mientras más alto, más distinto el lugar entre los dos años.</div>`}`).openOn(mapa);
+  });
 }
 
 /* ---------- Gráfico SVG genérico ---------- */
