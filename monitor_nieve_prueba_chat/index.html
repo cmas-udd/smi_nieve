@@ -69,7 +69,10 @@
 <p class="aviso" role="note">Modelo inicial basado en reglas, todavía sin entrenar ni validar. Combina lo ocurrido en cada lugar con el pronóstico de los próximos 3 días. Sirve para probar el método, no para tomar decisiones de seguridad.</p>
 
 <section class="dos-col dos-col-mapa" aria-label="Predicción por lugar de estudio">
-  <div id="mapa" class="mapa" role="region" aria-label="Mapa de predicción"></div>
+  <div>
+    <div id="mapa" class="mapa" role="region" aria-label="Mapa de predicción"></div>
+    <div id="chatAqui"></div>
+  </div>
   <div class="panel">
     <div>
       <h2>Predicción para los próximos 3 días</h2>
@@ -1054,6 +1057,7 @@ setInterval(cargar, C.ACTUALIZAR_MIN*60000);
 setInterval(()=>{ if (grillaVisible()) actualizarGrilla(false); }, 60*60000);
 if (mapa){ setTimeout(()=>mapa.invalidateSize(), 60); window.addEventListener('resize', ()=>mapa.invalidateSize()); }
 /* ---------- Contexto para el chat de prueba (assets/chat.js) ---------- */
+window.CHAT_SIN_FOTO = true;
 window.SUGERENCIAS_CHAT = ['¿Por qué da esta probabilidad?', '¿Qué variable podría cambiar el resultado?', '¿Qué lugar está más expuesto en el pronóstico?'];
 window.CONTEXTO_CHAT = async ()=>{
   const main = (document.querySelector('main')?.innerText||'').replace(/\n{2,}/g,'\n').slice(0, 9000);
