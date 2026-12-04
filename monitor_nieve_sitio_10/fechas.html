@@ -413,9 +413,7 @@ async function cargarLinea(anio){
       b[m.laderas[li]] = {m:lin, cal:m.calidades[ci], nie, nub, err};
     });
     lineaN.meta = m;
-    const fija = m.zonas.find(z=>z.fija && CAMS.some(c=>c.mira.nombre===z.id));
-    if (fija && !est.zonaElegida) est.zona = fija.id;
-    else if (!est.zona || !m.zonas.some(z=>z.id===est.zona)) est.zona = zonaCercana(est.cuenca);
+    if (!est.zona || !m.zonas.some(z=>z.id===est.zona) || (m.zonas.find(z=>z.id===est.zona)||{}).fija && !est.zonaElegida) est.zona = zonaCercana(est.cuenca);
   }catch(e){ lineaN.error = e.message; }
 }
 /* Se ocultan las zonas muy chicas y las que tienen el centro fuera del área de estudio. */
@@ -424,7 +422,7 @@ function nomZona(z){ if (typeof z === 'string') z = lineaN.meta && lineaN.meta.z
 function zonaCercana(cid){
   const c = N.CUENCAS.find(x=>x.id===cid) || N.CUENCAS[0];
   let mejor = null, dm = Infinity;
-  zonasVisibles().forEach(z=>{ const d = N.distanciaKm(c, z); if (d < dm){ dm = d; mejor = z; } });
+  zonasVisibles().filter(z=>!z.fija).forEach(z=>{ const d = N.distanciaKm(c, z); if (d < dm){ dm = d; mejor = z; } });
   return mejor ? mejor.id : null;
 }
 /* Detalle MODIS diario del cerro que mira la cámara (preparar_nieve.py, zonas fijas). */
@@ -554,7 +552,7 @@ if (mapa){
     {id:'eventos', etiqueta:'Eventos del catastro del año', muestra:`<span class="punto" style="background:${N.COL['cat-a']}"></span>`, capa:capas.eventos},
     {id:'camaras', etiqueta:'Cámara UDD y Cerro Provincia', muestra:'<span class="mk-cam" style="display:inline-block;width:11px;height:11px"></span>', capa:capas.camaras},
     {id:'subcuencas', etiqueta:'Subcuencas DGA', muestra:'<span class="cuadro" style="background:transparent;border:1.5px solid #fff;box-shadow:0 0 0 1px var(--roca-3)"></span>', capa:capas.subcuencas}
-  ], {encendidas:['nieve', 'camaras', 'rios']});   // el resto de las capas parte apagado
+  ], {encendidas:['nieve', 'camaras', 'rios', 'subcuencas']});   // el resto de las capas parte apagado
   panel = ref.panel;
   capas.sel.remove();   // la selección de eventos sigue a la capa de eventos, que parte apagada
   /* Botones a la vista para prender y apagar las capas del día (siguen sincronizados con el panel Capas). */
@@ -700,6 +698,7 @@ function filas(){
   CAMS.slice().reverse().forEach(c=>{ const hay = DIAS.some(t=>camDia(c, iso(t)));
     const cl = climaDe(c, est.anio), hayC = !!(cl && cl.dia), vacioC = cl && cl.cargando ? 'Pidiendo el clima a Open-Meteo...' : cl && cl.error ? 'Sin clima: '+cl.error+'.' : 'Sin clima para este año.';
     fs.splice(fs.findIndex(x=>x.k==='linea')+1, 0,
+      {k:'clin:'+c.id, cam:c, t:`Línea de nieve MODIS en el ${c.mira.nombre} (m)`, h:70, ok:!!(lineaN.meta && lineaN.meta.zonas.some(z=>z.id===c.mira.nombre)), vacio:'Sin línea de nieve MODIS del cerro para este año.'},
       {k:'cmod:'+c.id, cam:c, t:`Nieve MODIS en el ${c.mira.nombre}: % de la cara que ve la cámara`, h:60, ok:!!(lineaN.meta && lineaN.meta.detalle_fijas && lineaN.meta.detalle_fijas[c.mira.nombre]), vacio:'Sin MODIS del cerro para este año (se calcula con preparar_nieve.py desde los archivos MODIS diarios).'},
       {k:'cpp:'+c.id, cam:c, t:`Precipitación en el ${c.mira.nombre} (ERA5, mm)`, h:70, ok:hayC, vacio:vacioC},
       {k:'ciso:'+c.id, cam:c, t:`Isoterma 0 °C sobre el ${c.mira.nombre} (m)`, h:120, ok:hayC, vacio:vacioC},
@@ -761,6 +760,7 @@ const LEYENDAS = {
   nieve: ()=>[[N.COL.e1, 'vista ese día', 'cuadro'], [N.COL.hielo, 'último día despejado', 'linea']].concat(nieve.pkG ? [[N.COL['cat-d'], txtRelleno(), 'discontinua']] : []),
   alb: ()=>N.BANDAS.map(b=>[b.col, b.nom, 'linea']),
   v5: ()=>Object.values(TIPOS_V5).map(t=>[t.col, t.corto, 'punto']),
+  clin: f=>[[N.COL.e3, 'toda la zona', 'linea'], [N.COL['cat-b'], 'ladera norte', 'linea'], [N.COL['cat-c'], 'ladera sur', 'linea']],
   cmod: f=>[[N.COL.hielo, 'visto ese día', 'cuadro'], [N.COL['roca-3'], 'rellenado bajo nubes', 'cuadro'], [N.COL['cat-c'], 'cumbre con nieve', 'punto']],
   cpp: f=>[[N.COL['roca-3'], 'total', 'cuadro'], [N.COL.hielo, 'lluvia a 1.900 m', 'cuadro'], [N.COL['cat-a'], 'lluvia sobre nieve vista por la cámara', 'cuadro-punto']],
   ciso: f=>[[N.COL.e3, 'media del día', 'linea'], [N.COL['cat-a'], 'en las horas con precipitación', 'punto']],
@@ -785,6 +785,15 @@ function polilinea(pts, attrs){ // corta en huecos
 }
 function pintarFila(f, X, bw, W, ML, MR){
   const bwi = Math.max(1, bw-1);
+  if (f.k.startsWith('clin:')){
+    const c = f.cam, xs = DIAS.map(t=>lineaDia(iso(t), c.mira.nombre));
+    const vals = xs.flatMap(x=>x?['todas','norte','sur'].map(l=>x[l] && x[l].m):[]).filter(v=>v!=null).concat([c.mira.alt]);
+    const e = escalaY(f, vals); ejeY(f, e, W, MR);
+    if (c.mira.alt>e.lo && c.mira.alt<e.hi){ nodo('line', {x1:ML, x2:W-MR, y1:e.Y(c.mira.alt), y2:e.Y(c.mira.alt), stroke:'var(--roca-3)', 'stroke-dasharray':'4 3'}); texto(ML+4, e.Y(c.mira.alt)-3, `cumbre, ${N.num(c.mira.alt)} m`, {'font-size':10, fill:'var(--roca-3)'}); }
+    [['sur', N.COL['cat-c']], ['norte', N.COL['cat-b']], ['todas', N.COL.e3]].forEach(([l, col])=>{
+      polilinea(xs.map((x,i)=>{ const v = x && x[l]; return v && v.m!=null && (v.cal==='ok'||v.cal==='dudosa') ? [X(DIAS[i]), e.Y(v.m)] : null; }), {stroke:col, 'stroke-width':l==='todas'?1.8:1.2, opacity:l==='todas'?1:.8}); });
+    return;
+  }
   if (f.k.startsWith('cmod:')){
     const c = f.cam, Y = v => f.y0 + f.hh - v/100*f.hh;
     [50,100].forEach(v=>{ nodo('line', {x1:ML, x2:W-MR, y1:Y(v), y2:Y(v), stroke:'var(--neblina)', 'stroke-dasharray':'2 3'}); texto(W-MR, Y(v)-3, v+' %', {'text-anchor':'end', 'font-size':10.5, fill:'var(--roca-3)'}); });
@@ -975,7 +984,7 @@ function resumen(){
   el('resumenDia').innerHTML = b.join('');
   el('resumenDia').querySelectorAll('[data-ev]').forEach(x=>x.addEventListener('click', ()=>seleccionarEvento(+x.dataset.ev, false)));
   el('resumenDia').querySelectorAll('[data-ir-cerro]').forEach(x=>x.addEventListener('click', ()=>{ const c = CAMS.find(k=>k.id===x.dataset.irCerro); if (!mapa || !c) return;
-    panel && panel.fijar('camaras', true); panel && panel.fijar('linea', true); est.zona = c.mira.nombre; elegirZona(c.mira.nombre);
+    panel && panel.fijar('camaras', true); panel && panel.fijar('linea', true);
     mapa.fitBounds(L.latLngBounds([[c.lat,c.lon],[c.mira.lat,c.mira.lon]]).pad(0.6)); el('mapa').scrollIntoView({behavior:'smooth', block:'center'}); }));
   el('resumenDia').querySelectorAll('[data-dga]').forEach(x=>x.addEventListener('click', ()=>{ const [id,i] = x.dataset.dga.split('|'), e = dgaCerca[id][+i]; if (!mapa) return;
     panel && panel.fijar('estaciones_dga', true); mapa.setView([e.lat, e.lon], 12); L.popup({maxWidth:300}).setLatLng([e.lat, e.lon]).setContent(N.popupDGA(e.f.properties)).openOn(mapa); el('mapa').scrollIntoView({behavior:'smooth', block:'center'}); }));

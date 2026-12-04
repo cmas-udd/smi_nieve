@@ -112,7 +112,7 @@ python herramientas/preparar_nieve.py MODIS/
 - Relleno de nubes: cada píxel nublado toma el valor del día despejado más cercano, hasta 3 días antes o después (primero el anterior). En la página aparece como "nubes rellenadas con el día despejado más cercano"; 2023 sigue mostrando el relleno de GEE.
 - Línea de nieve por celda de 0,25° (unos 25 km) y ladera, con el mismo método de cota óptima del CSV de GEE, sobre las clases rellenas y las alturas de la banda `elevation`. Se usan las celdas con al menos 1.000 píxeles y 300 sobre 2.000 m (41 celdas). La cota se busca solo entre la altura más baja y la más alta de la celda: si todo está nevado, la línea queda en el punto más bajo. Sobre 50 % de nubes después del relleno, el día queda como "nubes". Después se aplica la misma revisión de calidad de abajo.
 - Las constantes están al inicio del script (`UMBRAL_NDSI`, `RELLENO_DIAS`, `CELDA_GRADOS`, etc.).
-- Además de las celdas se calcula una zona fija, el Cerro Provincia: los píxeles a menos de 6 km de la cumbre y sobre 1.200 m (`ZONAS_FIJAS` al inicio del script). Va primera en la lista y la página la elige por defecto cuando el año tiene la cámara. Para ella también se guarda, día a día, el % con nieve de todo el cerro y de la cara que ve la cámara (laderas orientadas hacia la UDD, ±70°), con y sin relleno, el % de nubes y si la cumbre tiene nieve (`linea.detalle_fijas` en `nieve_2025.js`).
+- Además de las celdas se calcula una zona fija, el Cerro Provincia: los píxeles a menos de 6 km de la cumbre y sobre 1.200 m (`ZONAS_FIJAS` al inicio del script). Va primera en la lista de zonas y tiene su propia fila en la línea de tiempo; la zona por defecto sigue siendo la de la cuenca elegida. Para ella también se guarda, día a día, el % con nieve de todo el cerro y de la cara que ve la cámara (laderas orientadas hacia la UDD, ±70°), con y sin relleno, el % de nubes y si la cumbre tiene nieve (`linea.detalle_fijas` en `nieve_2025.js`).
 - La tabla `datos/camaras/udd/dataset_2025.csv` trae esos datos del Cerro Provincia en las columnas `modis_*`.
 
 Revisión de calidad de la línea de nieve que aplica el script (constantes al inicio de `preparar_nieve.py`):
@@ -147,7 +147,7 @@ La primera vez crea `datos/camaras/udd/observaciones_2026.csv` con la fecha leí
 
 ### El Cerro Provincia en Datos por fecha
 
-El mapa de Datos por fecha parte solo con la nieve MODIS, la cámara con el Cerro Provincia y los ríos; las demás capas se prenden en el panel Capas o con los botones del mapa.
+El mapa de Datos por fecha parte con la nieve MODIS, la cámara con el Cerro Provincia, los ríos y las subcuencas DGA; las demás capas se prenden en el panel Capas o con los botones del mapa. La fila "Línea de nieve observada" sigue la cuenca elegida, como antes; la línea del Cerro Provincia tiene su propia fila junto a la cámara.
 
 Como la cámara mira al Cerro Provincia, la página lo pone al centro cuando el año tiene fotos: el resumen del día parte con una ficha del cerro (lo que ve la cámara, lo que ve MODIS en la cara que mira la cámara y la línea de nieve, y el clima ERA5 de la cumbre), con un botón para verlo en el mapa. La línea de tiempo muestra la línea de nieve del Provincia y, bajo la fila de la cámara, el % de nieve MODIS en la cara que ve la cámara. En el mapa, la capa "Cámara UDD y Cerro Provincia" dibuja el nombre del cerro, el campo de visión aproximado de la cámara y el círculo de 6 km donde se resume MODIS.
 
