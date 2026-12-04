@@ -386,7 +386,7 @@ function panelCapas(mapa, items, abierto){
   ajustarAlto(); mapa.on('resize', ajustarAlto); window.addEventListener('resize', ()=>setTimeout(ajustarAlto, 50));
   items.forEach(it=>{ if (it.capa && it.activo!==false) it.capa.addTo(mapa); });
   return {
-    estado(id, texto){ const el = ctl.getContainer().querySelector(`[data-estado="${id}"]`); if (el) el.textContent = texto; },
+    estado(id, texto, html){ const el = ctl.getContainer().querySelector(`[data-estado="${id}"]`); if (el) el[html ? 'innerHTML' : 'textContent'] = texto; },
     control(id){ return ctl.getContainer().querySelector(`[data-control="${id}"]`); },
     /* Capa que no se pudo cargar: la casilla queda apagada y deshabilitada, con el motivo debajo. */
     deshabilitar(id){
@@ -608,7 +608,7 @@ function colorDisimilitud(v){
 function pintarDisimilitud(mapa, grupo, panel){
   const D = DISIMILITUD; let datos = null, cargando = false;
   const leyenda = `<div class="small" style="margin-top:4px">${D.escala.map(([v,c])=>`<span style="display:inline-block;width:22px;height:9px;background:rgba(${c[0]},${c[1]},${c[2]},${(c[3]/255).toFixed(2)})"></span>`).join('')}<br>0 · 0,02 · 0,04 · 0,07 · 0,10 o más</div>`;
-  panel.estado('disimilitud', 'Cuánto cambió cada lugar de la zona nival entre los embeddings anuales de 2024 y 2025 (GEE). Píxel de 100 m. Clic en el mapa para ver el valor.'+leyenda);
+  panel.estado('disimilitud', 'Cuánto cambió cada lugar de la zona nival entre los embeddings anuales de 2024 y 2025 (GEE). Píxel de 100 m. Clic en el mapa para ver el valor.'+leyenda, true);
   const cargar = ()=>{
     if (datos || cargando) return; cargando = true;
     const img = new Image();

@@ -1340,7 +1340,7 @@ window.CONTEXTO_CHAT = async ()=>{
   const cab = [
     `Página: Datos por fecha. Fecha elegida: ${f0}. Año: ${est.anio}. Período de estudio: junio a octubre.`,
     `Cuenca elegida (meteorología de la línea de tiempo): ${cuenca}. Zona de la línea de nieve: ${nomZona(est.zona)||'sin zona'}.`,
-    `Capas prendidas en el mapa: ${capasOn||'ninguna'}.`,
+    `Capas prendidas en el mapa: ${capasOn||'ninguna'}. Leyenda de la nieve MODIS en el mapa: blanco = nieve vista ese día; celeste = nieve vista un día cercano (hoy bajo nubes); gris = nubes sin rellenar; sin color = sin nieve.`,
     `Niveles de nieve de la cámara: 0 sin nieve, 1 solo la cresta, 2 parte alta, 3 hasta media ladera, 4 hasta el pie del cerro (observación visual de cada foto, máximo del día).`
   ].join('\n');
   const resumenTxt = (el('resumenDia').innerText||'').replace(/\n{2,}/g,'\n').slice(0, 7000);
@@ -1365,12 +1365,13 @@ window.CONTEXTO_CHAT = async ()=>{
     filas.push(JSON.stringify(o));
   }
   const c = CAMS[0], x = c && camDia(c, f0), imgs = [];
-  if (x){ const k = Math.min(fotoElegida[c.id+f0] ?? x.fotos.indexOf(x.principal), x.lista.length-1); imgs.push({url:x.lista[k].img, nota:`cámara UDD hacia el ${c.mira.nombre}, ${f0}; a la izquierda el ${c.zonas.provincia}, a la derecha el ${c.zonas.derecha}`}); }
+  const mp = window.CAPTURAR_MAPA_CHAT && window.CAPTURAR_MAPA_CHAT(mapa); if (mp) imgs.push(Object.assign({tipo:'mapa'}, mp));
+  if (x){ const k = Math.min(fotoElegida[c.id+f0] ?? x.fotos.indexOf(x.principal), x.lista.length-1); imgs.push({tipo:'foto', url:x.lista[k].img, nota:`cámara UDD hacia el ${c.mira.nombre}, ${f0}; a la izquierda el ${c.zonas.provincia}, a la derecha el ${c.zonas.derecha}`}); }
   return {titulo:`Datos por fecha, ${f0}`, texto:`${cab}\n\nResumen del día que muestra la página:\n${resumenTxt}\n\nDatos de 21 días alrededor de la fecha elegida (una línea JSON por día; camara = niveles observados, era5_cerro = clima ERA5 del cerro, modis_provincia = nieve MODIS del Cerro Provincia):\n${filas.join('\n')}`, imagenes:imgs};
 };
 })();
 
 </script>
-<script src="assets/chat.js"></script>
+<script src="assets/chat.js?v=3"></script>
 </body>
 </html>
