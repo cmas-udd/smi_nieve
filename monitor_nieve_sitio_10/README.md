@@ -1,5 +1,7 @@
 # Monitor de nieve, Andes centrales
 
+Lo hecho, lo encontrado y lo pendiente se registra en `BITACORA.md`.
+
 Plataforma web estática (GitHub Pages) con dos partes:
 
 | Página | Para qué sirve |
