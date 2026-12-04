@@ -17,7 +17,8 @@ Reglas:
 2) Si la pregunta no se puede responder con esos datos, dilo en una frase y explica qué dato haría falta o qué fecha o capa conviene mirar en la página.
 3) Cita los valores con su unidad y su fuente tal como aparecen (cámara, MODIS, ERA5, catastro, DGA). Si dos fuentes no coinciden, señálalo.
 4) En el mapa, describe la distribución espacial (qué cuencas o sectores tienen nieve, dónde hay nubes, cotas aproximadas si hay línea de nieve) usando la grilla de lat/lon y las etiquetas. Al describir la foto, di solo lo que se ve; si hay nubes, bruma o contraluz que impidan ver la nieve, dilo.
-5) Recuerda cuando corresponda que el modelo de predicción no está validado y que las observaciones de nieve de la cámara son visuales.
+5) Cada pregunta indica qué está viendo la persona ([Viendo ahora: ...]). Si cambió de día, responde sobre el día nuevo y, si pide comparar, usa los bloques <datos> de las vistas anteriores y los mapas y fotos de mensajes anteriores, nombrando siempre la fecha de cada dato. La tabla de 21 días también sirve para comparar fechas cercanas.
+6) Recuerda cuando corresponda que el modelo de predicción no está validado y que las observaciones de nieve de la cámara son visuales.
 Estilo: español neutro o chileno, sin voseo; respuestas breves y concretas (un párrafo o una lista corta); sin negritas, sin emojis y sin guiones largos.`;
 
   const css = `
@@ -33,6 +34,9 @@ Estilo: español neutro o chileno, sin voseo; respuestas breves y concretas (un 
   .chat-conf input[type=password],.chat-conf select{width:100%;font:inherit;padding:5px 7px;border:1px solid var(--neblina-2,#ccd);border-radius:6px}
   .chat-conf .fila2{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
   .chat-conf .nota{color:var(--roca-3,#777);font-size:.78rem;line-height:1.35}
+  .chat-viendo{padding:5px 12px;font-size:.8rem;color:var(--roca-3,#777);border-bottom:1px solid var(--neblina,#e3e6ea)}
+  .chat-viendo:empty{display:none}
+  .chat-m.cambio{align-self:center;background:none;color:var(--roca-3,#777);font-size:.8rem;padding:2px}
   .chat-msgs{flex:1;overflow:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
   .chat-m{padding:8px 10px;border-radius:10px;max-width:92%;white-space:pre-wrap;line-height:1.4}
   .chat-m.yo{align-self:flex-end;background:var(--hielo-claro,#EAF2F7)}
@@ -59,6 +63,7 @@ Estilo: español neutro o chileno, sin voseo; respuestas breves y concretas (un 
       <div class="nota">Cada pregunta usa créditos de la cuenta dueña de esta clave. La clave queda solo en este navegador (es la misma de "Comentar con IA") y viaja directo a Anthropic; el sitio no tiene servidor y no la ve. Conviene crear una clave solo para esto, con límite de gasto, en console.anthropic.com.</div>
       <label class="fila2" style="font-size:.82rem"><input type="checkbox" id="chatFoto" checked> Enviar también la foto de la cámara del día (el mapa se envía siempre)</label>
     </div>
+    <div class="chat-viendo" id="chatViendo"></div>
     <div class="chat-msgs" aria-live="polite"></div>
     <div class="chat-sug"></div>
     <div class="chat-pie"><textarea id="chatTxt" placeholder="Escribe tu pregunta sobre lo que estás viendo..."></textarea><button type="button" data-a="enviar">Enviar</button></div>`;
@@ -76,7 +81,8 @@ Estilo: español neutro o chileno, sin voseo; respuestas breves y concretas (un 
   $('.chat-sug').innerHTML = SUG.map(s=>`<button type="button">${N.esc(s)}</button>`).join('');
   $('.chat-sug').addEventListener('click', e=>{ const b = e.target.closest('button'); if (b){ $('#chatTxt').value = b.textContent; enviar(); } });
 
-  let historial = [], ocupado = false;
+  let historial = [], ocupado = false, ultimoTitulo = null;
+  const vistos = [];   // datos de cada fecha o vista consultada en esta conversación, la última es la actual
   const agregar = (cls, txt) => { const d = document.createElement('div'); d.className = 'chat-m '+cls; d.textContent = txt; msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight; return d; };
   if (aqui){ mostrarConf(!clave()); agregar('ia', 'Pregúntame sobre lo que muestra la página en este momento (la fecha, la cuenca, la foto, el clima o la nieve). Respondo solo con esos datos.'); }
 
@@ -92,6 +98,8 @@ Estilo: español neutro o chileno, sin voseo; respuestas breves y concretas (un 
   });
   $('#chatModelo').addEventListener('change', e=>N.guardado.escribir('chat.modelo', e.target.value));
   $('#chatFoto').addEventListener('change', e=>N.guardado.escribir('chat.foto', e.target.checked));
+  const viendo = ()=>{ const t = window.TITULO_CHAT ? window.TITULO_CHAT() : ''; $('#chatViendo').textContent = t ? 'El chat ve: '+t+(ultimoTitulo && ultimoTitulo!==t ? ' (cambió desde la última pregunta: '+ultimoTitulo+')' : '') : ''; };
+  setInterval(viendo, 800);
   $('#chatTxt').addEventListener('keydown', e=>{ if (e.key==='Enter' && !e.shiftKey){ e.preventDefault(); enviar(); } });
 
 
@@ -168,6 +176,7 @@ Estilo: español neutro o chileno, sin voseo; respuestas breves y concretas (un 
     const q = $('#chatTxt').value.trim(); if (!q || ocupado) return;
     if (!clave()){ mostrarConf(true); agregar('err', 'Primero ingresa tu clave de API de Anthropic.'); return; }
     ocupado = true; $('[data-a=enviar]').disabled = true; $('#chatTxt').value = '';
+    const tNuevo = window.TITULO_CHAT ? window.TITULO_CHAT() : null; if (tNuevo && ultimoTitulo && tNuevo !== ultimoTitulo) agregar('cambio', 'Ahora viendo: '+tNuevo);
     agregar('yo', q);
     const caja = agregar('ia', '...');
     try {
@@ -177,12 +186,26 @@ Estilo: español neutro o chileno, sin voseo; respuestas breves y concretas (un 
         if (im.tipo==='foto' && !$('#chatFoto').checked) continue;
         try { contenido.push({type:'image', source:{type:'base64', media_type:im.media||'image/jpeg', data: im.data || await aBase64(im.url)}}); contenido.push({type:'text', text:(im.tipo==='mapa'?'Imagen anterior, mapa: ':'Imagen anterior, foto: ')+(im.nota||'')}); } catch(e){}
       }
-      contenido.push({type:'text', text:q});
-      const mensajes = historial.slice(-8).concat([{role:'user', content:contenido}]);
+      // Si la persona cambió de día (o de vista) desde la pregunta anterior, se avisa en el chat y al modelo.
+      let aviso = '';
+      if (ultimoTitulo && ultimoTitulo !== ctx.titulo){ aviso = `[Cambio de vista: antes "${ultimoTitulo}", ahora "${ctx.titulo}". Los datos de las vistas anteriores siguen disponibles en <datos> para comparar.]\n`; }
+      ultimoTitulo = ctx.titulo;
+      const ya = vistos.findIndex(v=>v.titulo===ctx.titulo); if (ya>=0) vistos.splice(ya, 1);
+      vistos.push({titulo:ctx.titulo, texto:ctx.texto}); if (vistos.length > 4) vistos.shift();
+      contenido.push({type:'text', text:`${aviso}[Viendo ahora: ${ctx.titulo}]\n${q}`});
+      // Historial: se mantienen las imágenes de las últimas 3 preguntas (mapas y fotos de esos días) para poder comparar.
+      const previos = historial.slice(-12).map((m, i, a)=>{
+        if (m.role!=='user' || !Array.isArray(m.content)) return m;
+        const usuariosDespues = a.slice(i+1).filter(x=>x.role==='user').length;
+        return usuariosDespues < 2 ? m : {role:'user', content:m.content.filter(c=>c.type==='text')};
+      });
+      const mensajes = previos.concat([{role:'user', content:contenido}]);
+      const bloquesDatos = vistos.map((v, i)=>({type:'text', text:`<datos página="${v.titulo}" ${i===vistos.length-1 ? 'actual="sí"' : 'actual="no, vista anterior de esta conversación"'}>\n${v.texto}\n</datos>`}));
+      bloquesDatos[bloquesDatos.length-1].cache_control = {type:'ephemeral'};
       const r = await fetch('https://api.anthropic.com/v1/messages', {method:'POST',
         headers:{'content-type':'application/json', 'x-api-key':clave(), 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true'},
         body: JSON.stringify({model:$('#chatModelo').value, max_tokens:8000, stream:true,
-          system:[{type:'text', text:SISTEMA}, {type:'text', text:`<datos página="${ctx.titulo}">\n${ctx.texto}\n</datos>`, cache_control:{type:'ephemeral'}}],
+          system:[{type:'text', text:SISTEMA}].concat(bloquesDatos),
           messages:mensajes})});
       if (!r.ok){ let m = ''; try { const j = await r.json(); m = j.error && j.error.message; } catch(e){} throw Object.assign(new Error(textoError(r.status, m)), {amable:true}); }
       const lector = r.body.getReader(), dec = new TextDecoder(); let buf = '', txt = '', uso = {};
@@ -209,7 +232,7 @@ Estilo: español neutro o chileno, sin voseo; respuestas breves y concretas (un 
       const ent = (uso.input_tokens||0) + (uso.cache_read_input_tokens||0) + (uso.cache_creation_input_tokens||0);
       pie.textContent = `${$('#chatModelo').selectedOptions[0].textContent.split(' (')[0]} · ${N.num(ent)} tokens de entrada, ${N.num(uso.output_tokens||0)} de salida · datos de: ${ctx.titulo}`;
       caja.appendChild(pie);
-      historial.push({role:'user', content:q}, {role:'assistant', content:txt || '(sin texto)'});
+      historial.push({role:'user', content:contenido}, {role:'assistant', content:txt || '(sin texto)'});
     } catch(e){
       caja.className = 'chat-m err'; caja.textContent = e.amable ? e.message : 'No se pudo conectar con Anthropic ('+e.message+').';
     } finally { ocupado = false; $('[data-a=enviar]').disabled = false; }
