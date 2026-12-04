@@ -11,12 +11,12 @@
     ['claude-opus-5-5', 'Opus (el más capaz, más caro)']
   ].filter((m,i,a)=>a.findIndex(x=>x[0]===m[0])===i);
   const SISTEMA = `Eres el asistente de una plataforma de investigación sobre lluvia sobre nieve en los Andes centrales de Chile (Aconcagua, Mapocho, Maipo y Cachapoal), con una cámara fija en la Universidad del Desarrollo que mira al Cerro Provincia.
-Respondes preguntas sobre los datos que la persona está viendo en la página. Esos datos vienen en <datos>, y a veces una foto de la cámara.
+Respondes preguntas sobre los datos que la persona está viendo en la página. Esos datos vienen en <datos>, junto con una imagen del mapa tal como se ve (lo más importante: mira dónde hay nieve, nubes y cada capa) y a veces una foto de la cámara.
 Reglas:
-1) Usa solo lo que está en <datos> y en la foto. No agregues cifras, fechas ni hechos que no estén ahí, ni conocimiento general presentado como si fuera un dato de la página.
+1) Usa solo lo que está en <datos>, en el mapa y en la foto. No agregues cifras, fechas ni hechos que no estén ahí, ni conocimiento general presentado como si fuera un dato de la página.
 2) Si la pregunta no se puede responder con esos datos, dilo en una frase y explica qué dato haría falta o qué fecha o capa conviene mirar en la página.
 3) Cita los valores con su unidad y su fuente tal como aparecen (cámara, MODIS, ERA5, catastro, DGA). Si dos fuentes no coinciden, señálalo.
-4) Al describir la foto, di solo lo que se ve; si hay nubes, bruma o contraluz que impidan ver la nieve, dilo.
+4) En el mapa, describe la distribución espacial (qué cuencas o sectores tienen nieve, dónde hay nubes, cotas aproximadas si hay línea de nieve) usando la grilla de lat/lon y las etiquetas. Al describir la foto, di solo lo que se ve; si hay nubes, bruma o contraluz que impidan ver la nieve, dilo.
 5) Recuerda cuando corresponda que el modelo de predicción no está validado y que las observaciones de nieve de la cámara son visuales.
 Estilo: español neutro o chileno, sin voseo; respuestas breves y concretas (un párrafo o una lista corta); sin negritas, sin emojis y sin guiones largos.`;
 
@@ -38,7 +38,7 @@ Estilo: español neutro o chileno, sin voseo; respuestas breves y concretas (un 
   .chat-m.yo{align-self:flex-end;background:var(--hielo-claro,#EAF2F7)}
   .chat-m.ia{align-self:flex-start;background:#F4F5F7}
   .chat-m.err{align-self:stretch;background:#FBEAEA;color:#8A1C1C}
-  .chat-m .pie{display:block;margin-top:4px;font-size:.74rem;color:var(--roca-3,#777)}
+  .chat-m .pie{display:block;white-space:normal;margin-top:4px;font-size:.74rem;color:var(--roca-3,#777)}
   .chat-sug{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 6px}
   .chat-sug button{font:inherit;font-size:.78rem;background:#fff;border:1px solid var(--neblina-2,#ccd);border-radius:14px;padding:3px 9px;cursor:pointer}
   .chat-pie{display:flex;gap:6px;padding:8px 12px;border-top:1px solid var(--neblina,#e3e6ea)}
@@ -57,7 +57,7 @@ Estilo: español neutro o chileno, sin voseo; respuestas breves y concretas (un 
       <div class="fila2"><button type="button" class="btn" data-a="guardar">Usar clave</button><button type="button" class="btn sec" data-a="quitar">Quitar</button>
         <select id="chatModelo" aria-label="Modelo" style="flex:1;min-width:150px">${MODELOS.map(m=>`<option value="${m[0]}">${N.esc(m[1])}</option>`).join('')}</select></div>
       <div class="nota">Cada pregunta usa créditos de la cuenta dueña de esta clave. La clave queda solo en este navegador (es la misma de "Comentar con IA") y viaja directo a Anthropic; el sitio no tiene servidor y no la ve. Conviene crear una clave solo para esto, con límite de gasto, en console.anthropic.com.</div>
-      <label class="fila2" style="font-size:.82rem"><input type="checkbox" id="chatFoto" checked> Enviar también la foto de la cámara del día (si hay)</label>
+      <label class="fila2" style="font-size:.82rem"><input type="checkbox" id="chatFoto" checked> Enviar también la foto de la cámara del día (el mapa se envía siempre)</label>
     </div>
     <div class="chat-msgs" aria-live="polite"></div>
     <div class="chat-sug"></div>
@@ -94,6 +94,61 @@ Estilo: español neutro o chileno, sin voseo; respuestas breves y concretas (un 
   $('#chatFoto').addEventListener('change', e=>N.guardado.escribir('chat.foto', e.target.checked));
   $('#chatTxt').addEventListener('keydown', e=>{ if (e.key==='Enter' && !e.shiftKey){ e.preventDefault(); enviar(); } });
 
+
+  /* Dibuja lo que se ve en el mapa (capas de imagen propias, líneas, polígonos y puntos con sus etiquetas) en un PNG.
+     El fondo satelital no se puede copiar (viene de otro servidor), así que va un fondo oscuro con una grilla de lat/lon. */
+  function capturarMapa(mapa){
+    const tam = mapa.getSize(), k = Math.min(1, 1100/Math.max(tam.x, tam.y));
+    const cv = document.createElement('canvas'); cv.width = Math.round(tam.x*k); cv.height = Math.round(tam.y*k);
+    const g = cv.getContext('2d'); g.scale(k, k);
+    g.fillStyle = '#2B3238'; g.fillRect(0, 0, tam.x, tam.y);
+    const pt = ll => mapa.latLngToContainerPoint(ll);
+    const capas = []; mapa.eachLayer(l=>capas.push(l));
+    for (const l of capas) if (l instanceof L.ImageOverlay && !(l instanceof L.VideoOverlay)){
+      const im = l.getElement(), b = l.getBounds(); if (!im || !im.complete || !im.naturalWidth) continue;
+      const a = pt(b.getNorthWest()), c = pt(b.getSouthEast());
+      g.globalAlpha = +(l.options.opacity ?? 1); g.imageSmoothingEnabled = false;
+      try { g.drawImage(im, a.x, a.y, c.x-a.x, c.y-a.y); } catch(e){}
+      g.globalAlpha = 1;
+    }
+    const trazar = (anillos, cerrar) => { g.beginPath(); for (const r of anillos){ r.forEach((ll,i)=>{ const q = pt(ll); i ? g.lineTo(q.x,q.y) : g.moveTo(q.x,q.y); }); if (cerrar) g.closePath(); } };
+    const plano = a => (a.length && a[0] instanceof L.LatLng) ? [a] : a.flatMap(plano);
+    for (const l of capas) if (l instanceof L.Polyline){
+      const o = l.options; if (o.opacity===0 && !o.fill) continue;
+      const pol = l instanceof L.Polygon, an = plano(l.getLatLngs());
+      trazar(an, pol);
+      if (pol && o.fill !== false && o.fillOpacity){ g.globalAlpha = o.fillOpacity; g.fillStyle = o.fillColor || o.color; g.fill(); }
+      g.globalAlpha = o.opacity ?? 1; g.strokeStyle = o.color || '#3388ff'; g.lineWidth = o.weight || 2; g.setLineDash(o.dashArray ? String(o.dashArray).split(/[ ,]+/).map(Number) : []);
+      if (o.stroke !== false) g.stroke(); g.globalAlpha = 1; g.setLineDash([]);
+    }
+    const etiquetas = [];
+    for (const l of capas) if (l instanceof L.CircleMarker || l instanceof L.Marker){
+      const q = pt(l.getLatLng()); if (q.x<-20 || q.y<-20 || q.x>tam.x+20 || q.y>tam.y+20) continue;
+      const o = l.options, r = l instanceof L.CircleMarker && !(l instanceof L.Circle) ? (o.radius||5) : 4;
+      if (l instanceof L.Circle){ trazar([], false); g.beginPath(); const e = pt(L.latLng(l.getLatLng().lat, l.getLatLng().lng + l.getRadius()/(111320*Math.cos(l.getLatLng().lat*Math.PI/180)))); g.arc(q.x, q.y, Math.abs(e.x-q.x), 0, 7); g.strokeStyle = o.color || '#fff'; g.lineWidth = 1.5; g.stroke(); continue; }
+      g.beginPath(); g.arc(q.x, q.y, r, 0, 7); g.fillStyle = o.fillColor || o.color || '#fff'; g.fill(); g.strokeStyle = '#111'; g.lineWidth = 1; g.stroke();
+      const tt = l.getTooltip && l.getTooltip(), ic = l.options.icon && l.options.icon.options, t = document.createElement('div');
+      if (tt && tt.options.permanent){ t.innerHTML = tt.getContent(); etiquetas.push([q, t.textContent.trim()]); }
+      else if (ic && ic.html){ t.innerHTML = ic.html; const x = t.textContent.trim(); if (x) etiquetas.push([q, x]); }
+    }
+    // ciudades de referencia (no son una capa del mapa, solo para ubicarse)
+    for (const [n, la, lo] of [['Santiago',-33.45,-70.66],['Los Andes',-32.83,-70.6],['Rancagua',-34.17,-70.74],['San José de Maipo',-33.64,-70.35],['Farellones',-33.35,-70.31]]){
+      const q = pt([la, lo]); if (q.x<0 || q.y<0 || q.x>tam.x || q.y>tam.y) continue;
+      g.fillStyle = '#FFD166'; g.fillRect(q.x-3, q.y-3, 6, 6); g.font = 'italic 12px sans-serif'; g.fillText(n, q.x+5, q.y+14);
+    }
+    g.font = '600 13px sans-serif';
+    for (const [q, t] of etiquetas){ if (!t) continue; const w = g.measureText(t).width; g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(q.x+7, q.y-9, w+8, 18); g.fillStyle = '#111'; g.fillText(t, q.x+11, q.y+5); }
+    // grilla de lat/lon para ubicarse
+    const b = mapa.getBounds(), paso = (b.getEast()-b.getWest()) > 2 ? 0.5 : (b.getEast()-b.getWest()) > 0.6 ? 0.25 : 0.1;
+    g.font = '11px sans-serif'; g.strokeStyle = 'rgba(255,255,255,.25)'; g.fillStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1;
+    for (let lon = Math.ceil(b.getWest()/paso)*paso; lon < b.getEast(); lon += paso){ const q = pt([b.getCenter().lat, lon]); g.beginPath(); g.moveTo(q.x,0); g.lineTo(q.x,tam.y); g.stroke(); g.fillText(lon.toFixed(2)+'°', q.x+2, tam.y-4); }
+    for (let lat = Math.ceil(b.getSouth()/paso)*paso; lat < b.getNorth(); lat += paso){ const q = pt([lat, b.getCenter().lng]); g.beginPath(); g.moveTo(0,q.y); g.lineTo(tam.x,q.y); g.stroke(); g.fillText(lat.toFixed(2)+'°', 2, q.y-2); }
+    let url; try { url = cv.toDataURL('image/png'); } catch(e){ return null; }
+    return {data:url.split(',')[1], media:'image/png',
+      nota:`Vista actual del mapa de la página (norte arriba), de lat ${b.getSouth().toFixed(2)} a ${b.getNorth().toFixed(2)} y lon ${b.getWest().toFixed(2)} a ${b.getEast().toFixed(2)}, zoom ${mapa.getZoom()}. Fondo gris oscuro: el satélite no se incluye. Se dibujan solo las capas prendidas, con sus mismos colores; los cuadrados amarillos con nombre en cursiva son ciudades de referencia.`};
+  }
+  window.CAPTURAR_MAPA_CHAT = capturarMapa;
+
   async function aBase64(url){
     const r = await fetch(url); if (!r.ok) throw new Error('foto no disponible');
     const b = await r.blob();
@@ -118,14 +173,15 @@ Estilo: español neutro o chileno, sin voseo; respuestas breves y concretas (un 
     try {
       const ctx = window.CONTEXTO_CHAT ? await window.CONTEXTO_CHAT() : {titulo:document.title, texto:document.querySelector('main')?.innerText || '', imagenes:[]};
       const contenido = [];
-      if ($('#chatFoto').checked) for (const im of (ctx.imagenes||[]).slice(0,1)){
-        try { contenido.push({type:'image', source:{type:'base64', media_type:'image/jpeg', data: await aBase64(im.url)}}); contenido.push({type:'text', text:'Foto: '+(im.nota||'')}); } catch(e){}
+      for (const im of (ctx.imagenes||[])){
+        if (im.tipo==='foto' && !$('#chatFoto').checked) continue;
+        try { contenido.push({type:'image', source:{type:'base64', media_type:im.media||'image/jpeg', data: im.data || await aBase64(im.url)}}); contenido.push({type:'text', text:(im.tipo==='mapa'?'Imagen anterior, mapa: ':'Imagen anterior, foto: ')+(im.nota||'')}); } catch(e){}
       }
       contenido.push({type:'text', text:q});
       const mensajes = historial.slice(-8).concat([{role:'user', content:contenido}]);
       const r = await fetch('https://api.anthropic.com/v1/messages', {method:'POST',
         headers:{'content-type':'application/json', 'x-api-key':clave(), 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true'},
-        body: JSON.stringify({model:$('#chatModelo').value, max_tokens:900, stream:true,
+        body: JSON.stringify({model:$('#chatModelo').value, max_tokens:8000, stream:true,
           system:[{type:'text', text:SISTEMA}, {type:'text', text:`<datos página="${ctx.titulo}">\n${ctx.texto}\n</datos>`, cache_control:{type:'ephemeral'}}],
           messages:mensajes})});
       if (!r.ok){ let m = ''; try { const j = await r.json(); m = j.error && j.error.message; } catch(e){} throw Object.assign(new Error(textoError(r.status, m)), {amable:true}); }
@@ -138,12 +194,17 @@ Estilo: español neutro o chileno, sin voseo; respuestas breves y concretas (un 
           const bloque = buf.slice(0, i); buf = buf.slice(i+2);
           const linea = bloque.split('\n').find(l=>l.startsWith('data:')); if (!linea) continue;
           let ev; try { ev = JSON.parse(linea.slice(5)); } catch(e){ continue; }
+          if (ev.type==='content_block_start' && ev.content_block && ev.content_block.type==='thinking' && !txt) caja.textContent = 'Pensando...';
+          if (ev.type==='message_delta' && ev.delta && ev.delta.stop_reason) uso.fin = ev.delta.stop_reason;
           if (ev.type==='content_block_delta' && ev.delta && ev.delta.type==='text_delta'){ txt += ev.delta.text; caja.textContent = txt; msgs.scrollTop = msgs.scrollHeight; }
           if (ev.type==='message_start' && ev.message && ev.message.usage) Object.assign(uso, ev.message.usage);
           if (ev.type==='message_delta' && ev.usage) Object.assign(uso, ev.usage);
           if (ev.type==='error') throw Object.assign(new Error(textoError(0, ev.error && ev.error.message)), {amable:true});
         }
       }
+      if (!txt) throw Object.assign(new Error(uso.fin==='max_tokens' ? 'El modelo se quedó sin espacio antes de responder. Intenta de nuevo o con una pregunta más acotada.' : 'El modelo no devolvió texto. Intenta de nuevo.'), {amable:true});
+      if (uso.fin==='max_tokens') txt += ' [respuesta cortada por largo]';
+      caja.textContent = txt;
       const pie = document.createElement('span'); pie.className = 'pie';
       const ent = (uso.input_tokens||0) + (uso.cache_read_input_tokens||0) + (uso.cache_creation_input_tokens||0);
       pie.textContent = `${$('#chatModelo').selectedOptions[0].textContent.split(' (')[0]} · ${N.num(ent)} tokens de entrada, ${N.num(uso.output_tokens||0)} de salida · datos de: ${ctx.titulo}`;

@@ -1062,11 +1062,12 @@ window.SUGERENCIAS_CHAT = ['¿Por qué da esta probabilidad?', '¿Qué variable 
 window.CONTEXTO_CHAT = async ()=>{
   const main = (document.querySelector('main')?.innerText||'').replace(/\n{2,}/g,'\n').slice(0, 9000);
   const lista = (document.querySelector('#lista, .lista, [data-lista]')?.innerText||'').replace(/\n{2,}/g,'\n').slice(0, 3000);
-  return {titulo:'Predicción', texto:`Página: Predicción de lluvia y polvo sobre nieve (modelo inicial basado en reglas, sin validar).\n\nLo que muestra el panel del lugar elegido:\n${main}${lista ? '\n\nLista de lugares:\n'+lista : ''}`, imagenes:[]};
+  const mp = window.CAPTURAR_MAPA_CHAT && window.CAPTURAR_MAPA_CHAT(mapa);
+  return {imagenes: mp ? [Object.assign({tipo:'mapa'}, mp)] : [], titulo:'Predicción', texto:`Página: Predicción de lluvia y polvo sobre nieve (modelo inicial basado en reglas, sin validar).\n\nLo que muestra el panel del lugar elegido:\n${main}${lista ? '\n\nLista de lugares:\n'+lista : ''}`};
 };
 })();
 
 </script>
-<script src="assets/chat.js"></script>
+<script src="assets/chat.js?v=3"></script>
 </body>
 </html>
