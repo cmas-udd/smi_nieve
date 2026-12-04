@@ -1059,6 +1059,7 @@ if (mapa){ setTimeout(()=>mapa.invalidateSize(), 60); window.addEventListener('r
 /* ---------- Contexto para el chat de prueba (assets/chat.js) ---------- */
 window.CHAT_SIN_FOTO = true;
 window.SUGERENCIAS_CHAT = ['¿Por qué da esta probabilidad?', '¿Qué variable podría cambiar el resultado?', '¿Qué lugar está más expuesto en el pronóstico?'];
+window.TITULO_CHAT = ()=>'Predicción';
 window.CONTEXTO_CHAT = async ()=>{
   const main = (document.querySelector('main')?.innerText||'').replace(/\n{2,}/g,'\n').slice(0, 9000);
   const lista = (document.querySelector('#lista, .lista, [data-lista]')?.innerText||'').replace(/\n{2,}/g,'\n').slice(0, 3000);
@@ -1068,6 +1069,6 @@ window.CONTEXTO_CHAT = async ()=>{
 })();
 
 </script>
-<script src="assets/chat.js?v=3"></script>
+<script src="assets/chat.js?v=4"></script>
 </body>
 </html>

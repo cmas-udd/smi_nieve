@@ -1333,6 +1333,7 @@ let rt; window.addEventListener('resize', ()=>{ clearTimeout(rt); rt = setTimeou
 /* ---------- Contexto para el chat de prueba (assets/chat.js) ----------
    Arma el texto con lo que la página muestra: el día elegido, el resumen del día y una tabla de 21 días alrededor. */
 window.SUGERENCIAS_CHAT = ['¿Qué pasó con la nieve del Cerro Provincia este día?', '¿Coinciden la cámara, MODIS y ERA5?', '¿Hubo condiciones de lluvia sobre nieve en estos días?', '¿Qué conviene revisar en los días cercanos?'];
+window.TITULO_CHAT = ()=>`Datos por fecha, ${iso(est.dia)}`;
 window.CONTEXTO_CHAT = async ()=>{
   const t0 = est.dia, f0 = iso(t0), fmt = (v,d=0)=>v==null||v===''||Number.isNaN(v) ? '' : N.num(v,d);
   const cuenca = (N.CUENCAS.find(c=>c.id===est.cuenca)||{}).nom || est.cuenca;
@@ -1372,6 +1373,6 @@ window.CONTEXTO_CHAT = async ()=>{
 })();
 
 </script>
-<script src="assets/chat.js?v=3"></script>
+<script src="assets/chat.js?v=4"></script>
 </body>
 </html>
