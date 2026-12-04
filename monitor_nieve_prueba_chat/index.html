@@ -1058,17 +1058,21 @@ setInterval(()=>{ if (grillaVisible()) actualizarGrilla(false); }, 60*60000);
 if (mapa){ setTimeout(()=>mapa.invalidateSize(), 60); window.addEventListener('resize', ()=>mapa.invalidateSize()); }
 /* ---------- Contexto para el chat de prueba (assets/chat.js) ---------- */
 window.CHAT_SIN_FOTO = true;
-window.SUGERENCIAS_CHAT = ['¿Por qué da esta probabilidad?', '¿Qué variable podría cambiar el resultado?', '¿Qué lugar está más expuesto en el pronóstico?'];
+window.SUGERENCIAS_CHAT = ['¿Los modelos coinciden en lluvia sobre la cumbre en los próximos 16 días?', '¿Por qué da esta probabilidad?', '¿Qué variable podría cambiar el resultado?', '¿Qué lugar está más expuesto en el pronóstico?'];
 window.TITULO_CHAT = ()=>'Predicción';
 window.CONTEXTO_CHAT = async ()=>{
   const main = (document.querySelector('main')?.innerText||'').replace(/\n{2,}/g,'\n').slice(0, 9000);
   const lista = (document.querySelector('#lista, .lista, [data-lista]')?.innerText||'').replace(/\n{2,}/g,'\n').slice(0, 3000);
   const mp = window.CAPTURAR_MAPA_CHAT && window.CAPTURAR_MAPA_CHAT(mapa);
-  return {imagenes: mp ? [Object.assign({tipo:'mapa'}, mp)] : [], titulo:'Predicción', texto:`Página: Predicción de lluvia y polvo sobre nieve (modelo inicial basado en reglas, sin validar).\n\nLo que muestra el panel del lugar elegido:\n${main}${lista ? '\n\nLista de lugares:\n'+lista : ''}`};
+  const pa = window.PRONOSTICO_ALTURA; let paTxt = '';
+  if (pa){ paTxt = `\n\nPronóstico por altura a 16 días para ${pa.lugar.nom} (regla: lluvia donde la isoterma 0 °C menos 280 m queda sobre la altura; alturas ${pa.lugar.alturas.map(a=>a[1]).join(', ')}). Una línea por modelo y día: precipitación mm, isoterma máxima m, y por altura mm de lluvia/nieve.\n` +
+    pa.modelos.map(m=>m.nom+':\n'+pa.fechas.filter(f=>m.dias[f] && m.dias[f].n).map(f=>{ const x = m.dias[f]; return `${f} | ${x.pp.toFixed(1)} | ${x.h0pp!=null||x.h0max!=null?Math.round(x.h0pp ?? x.h0max):''} | ${x.alt.map(a=>a.l.toFixed(1)+'/'+a.s.toFixed(1)).join(' ; ')}`; }).join('\n')).join('\n'); }
+  return {imagenes: mp ? [Object.assign({tipo:'mapa'}, mp)] : [], titulo:'Predicción', texto:`Página: Predicción de lluvia y polvo sobre nieve (modelo inicial basado en reglas, sin validar).\n\nLo que muestra el panel del lugar elegido:\n${main}${lista ? '\n\nLista de lugares:\n'+lista : ''}` + paTxt};
 };
 })();
 
 </script>
-<script src="assets/chat.js?v=4"></script>
+<script src="assets/pronostico_altura.js?v=1"></script>
+<script src="assets/chat.js?v=5"></script>
 </body>
 </html>
