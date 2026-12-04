@@ -39,7 +39,7 @@ El script usa solo la biblioteca estándar de Python, guarda en `datos/` las sub
 
 ## Estaciones DGA
 
-Las dos páginas tienen la capa "Estaciones DGA" (en Predicción parte apagada). Son las 154 estaciones de la Red Hidrométrica de la DGA dentro del área de estudio, de los tipos que sirven para la nieve: fluviométricas, meteorológicas, nivométricas, glaciológicas, lagos y embalses y sedimentométricas (102 vigentes). Se dejaron fuera las de calidad de aguas y control de nivel de pozos.
+Las dos páginas tienen la capa "Estaciones DGA" (parte apagada). Son las 154 estaciones de la Red Hidrométrica de la DGA dentro del área de estudio, de los tipos que sirven para la nieve: fluviométricas, meteorológicas, nivométricas, glaciológicas, lagos y embalses y sedimentométricas (102 vigentes). Se dejaron fuera las de calidad de aguas y control de nivel de pozos.
 
 - Color según lo que mide: morado nieve, azul caudal, verde agua glaciar, naranjo meteorología, azul oscuro embalse, café sedimentos. Borde oscuro: transmite en línea al mapa SAT de la DGA (57 estaciones). Las suspendidas se dibujan huecas.
 - En el panel Capas se elige ver solo las vigentes o también las suspendidas, y filtrar por tipo.
@@ -146,6 +146,8 @@ python herramientas/preparar_camara.py timelapse.mp4 --camara udd --anio 2026
 La primera vez crea `datos/camaras/udd/observaciones_2026.csv` con la fecha leída del sello de cada foto. Se revisan las fechas y se completan los niveles, y al correrlo de nuevo alinea las fotos, las guarda en `datos/camaras/udd/` y actualiza `datos/camaras.js`. Las observaciones de 2025 están en `datos/camaras/udd/observaciones_2025.csv`.
 
 ### El Cerro Provincia en Datos por fecha
+
+El mapa de Datos por fecha parte solo con la nieve MODIS, la cámara con el Cerro Provincia y los ríos; las demás capas se prenden en el panel Capas o con los botones del mapa.
 
 Como la cámara mira al Cerro Provincia, la página lo pone al centro cuando el año tiene fotos: el resumen del día parte con una ficha del cerro (lo que ve la cámara, lo que ve MODIS en la cara que mira la cámara y la línea de nieve, y el clima ERA5 de la cumbre), con un botón para verlo en el mapa. La línea de tiempo muestra la línea de nieve del Provincia y, bajo la fila de la cámara, el % de nieve MODIS en la cara que ve la cámara. En el mapa, la capa "Cámara UDD y Cerro Provincia" dibuja el nombre del cerro, el campo de visión aproximado de la cámara y el círculo de 6 km donde se resume MODIS.
 

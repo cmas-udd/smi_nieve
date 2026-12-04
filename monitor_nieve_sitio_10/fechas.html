@@ -554,15 +554,16 @@ if (mapa){
     {id:'eventos', etiqueta:'Eventos del catastro del año', muestra:`<span class="punto" style="background:${N.COL['cat-a']}"></span>`, capa:capas.eventos},
     {id:'camaras', etiqueta:'Cámara UDD y Cerro Provincia', muestra:'<span class="mk-cam" style="display:inline-block;width:11px;height:11px"></span>', capa:capas.camaras},
     {id:'subcuencas', etiqueta:'Subcuencas DGA', muestra:'<span class="cuadro" style="background:transparent;border:1.5px solid #fff;box-shadow:0 0 0 1px var(--roca-3)"></span>', capa:capas.subcuencas}
-  ], {caminos:false});
+  ], {encendidas:['nieve', 'camaras', 'rios']});   // el resto de las capas parte apagado
   panel = ref.panel;
+  capas.sel.remove();   // la selección de eventos sigue a la capa de eventos, que parte apagada
   /* Botones a la vista para prender y apagar las capas del día (siguen sincronizados con el panel Capas). */
   const botones = L.control({position:'bottomleft'});
   botones.onAdd = ()=>{
     const d = L.DomUtil.create('div', 'botones-capas');
     d.innerHTML = `<button type="button" class="toggle" data-capa-rapida="nieve" aria-pressed="true"><span class="cuadro" style="background:#F4F7F9;border:1px solid var(--roca-3)"></span>Nieve del día</button>
-      <button type="button" class="toggle" data-capa-rapida="linea" aria-pressed="true"><span class="cuadro" style="background:var(--roca);border:1.5px solid #fff;border-radius:3px"></span>Línea de nieve</button>
-      <button type="button" class="toggle" data-capa-rapida="eventos" aria-pressed="true"><span class="punto" style="background:${N.COL['cat-a']}"></span>Eventos</button>`;
+      <button type="button" class="toggle" data-capa-rapida="linea" aria-pressed="false"><span class="cuadro" style="background:var(--roca);border:1.5px solid #fff;border-radius:3px"></span>Línea de nieve</button>
+      <button type="button" class="toggle" data-capa-rapida="eventos" aria-pressed="false"><span class="punto" style="background:${N.COL['cat-a']}"></span>Eventos</button>`;
     L.DomEvent.disableClickPropagation(d);
     d.addEventListener('click', e=>{
       const b = e.target.closest('[data-capa-rapida]'); if (!b) return;
