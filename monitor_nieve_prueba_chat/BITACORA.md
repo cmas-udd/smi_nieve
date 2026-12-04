@@ -18,6 +18,7 @@ Repositorio: https://github.com/cmas-udd/smi_nieve (la versión vigente es la ca
 
 | Fecha | Solicitud | Qué se hizo |
 |---|---|---|
+| 2026-12-04 | [#11](https://github.com/cmas-udd/smi_nieve/pull/11) | Resultados V5.4 de 2025 (`datos/v5_2025.js`: 27 fichas, 43 reinicios verificados, 18 eventos de precipitación, 7 episodios de fusión) en la fila V5 y el resumen del día. Hitos clave (`datos/hitos.js`, 9 hitos de 2025) marcados en el calendario, en una fila nueva de la línea de tiempo y arriba del resumen. En la web de prueba, el chat también los recibe. |
 | 2026-12-04 | [#7](https://github.com/cmas-udd/smi_nieve/pull/7) | Web de prueba `monitor_nieve_prueba_chat` (copia del sitio_10) con chat de IA "Preguntar sobre estos datos" en Datos por fecha y Predicción. Cada persona usa su propia clave de Anthropic (la misma de "Comentar con IA"); responde solo con los datos de la página y puede ver la foto del día. Detalle en `LEEME_CHAT.txt` de esa carpeta. El sitio_10 no se tocó salvo esta bitácora. |
 | 2026-12-04 | [#5](https://github.com/cmas-udd/smi_nieve/pull/5) | Capa "Disimilitud de embeddings, 2024 a 2025" en los dos mapas (apagada, valor al hacer clic). El GeoTIFF de GEE de 601 MB a 10 m se dejó en `datos/disimilitud_2024_2025.png` (100 m, 1,5 MB). |
 | 2026-12-04 | [#4](https://github.com/cmas-udd/smi_nieve/pull/4) | Se devolvió lo de las cuencas: la fila "Línea de nieve observada" vuelve a seguir la cuenca elegida y "Subcuencas DGA" vuelve a partir prendida. La línea del Cerro Provincia quedó en su propia fila. |
@@ -38,6 +39,8 @@ Versión de partida: commit `d949dfc` del 25 de noviembre de 2026.
 | Nieve MODIS 2025 | `datos/nieve_2025.js` | Carpeta `MODIS/` con `MODIS_AAAAMMDD.tif` (MOD10A1) | `python herramientas/preparar_nieve.py MODIS/` |
 | Estaciones DGA | `datos/estaciones_dga.geojson` | Servicios ArcGIS del MOP `DGA/Red_Hidrometrica` y `DGA/ALERTAS` | Se descargó desde el navegador; si falta, la página consulta el servicio |
 | Disimilitud 2024 a 2025 | `datos/disimilitud_2024_2025.png` | GEE, `disimilitud_nieve_2024_vs_2025.tif` | Ver README, sección "Disimilitud de embeddings" |
+| Detecciones V5 2025 | `datos/v5_2025.js` | Drive SMI_nieve, carpeta de la corrida 20261204T134938Z (notebook V5.4): archivos 19, 23, 24 y 18 | Se transcribieron a mano; si hay una corrida nueva, rehacer el archivo con los mismos campos |
+| Hitos clave | `datos/hitos.js` | Cruce de cámara, ERA5, MODIS y V5 | Se editan a mano |
 | Tabla para modelar | `datos/camaras/udd/dataset_2025.csv` | Cámara + ERA5 + MODIS del Provincia + episodios, por día (25 may a 30 nov 2025, 59 columnas) | Se armó con scripts de la sesión; columnas explicadas en el README |
 
 Métodos que conviene recordar:
@@ -49,6 +52,8 @@ Métodos que conviene recordar:
 
 ## Lo que se ha encontrado
 
+- V5 2025 y la cámara coinciden: el único candidato a lluvia sobre nieve (28 sep, bajo 3.000 m) es el día en que la nieve del 26 ya no está en las fotos. La nevada del 15 de agosto que ERA5 da en el Provincia fue sobre 3.000 m según V5 (17 ago), por eso la cámara no la ve.
+
 - En 7 de las 10 nevadas de 2025, la nieve nueva en la parte baja del Provincia y en el cordón de la derecha desaparece en un día, casi siempre con cielo despejado y aire seco, aunque la cumbre siga bajo 0 °C (ejemplo: 22 y 23 de junio).
 - La excepción es la tormenta fría del 21 y 22 de agosto: nieve hasta el valle (MODIS, línea en 1.050 a 1.200 m), que duró 4 días en el cordón de la derecha y 6 en el Provincia.
 - En primavera la nieve se va entera: la nevada del 26 de septiembre desapareció el 28, cumbre incluida, con 9 °C de máxima arriba.
@@ -58,6 +63,10 @@ Métodos que conviene recordar:
 - Lluvia sobre nieve observada en 2025: poca, el 3 de agosto (1,8 mm a media ladera) y el 25 de septiembre (1 mm en la cumbre). Fue un año frío.
 
 ## Pendientes
+
+- Revisar el candidato a lluvia sobre nieve del 28 de septiembre de 2025 con las fotos del 26 al 29 (V5 lo da con 94 píxeles y Landsat sin máscara de nubes).
+- V5: la banda bajo 3.000 m casi no tiene reinicios verificados y ahí está el Provincia; probar una banda de 2.000 a 3.000 m o una corrida solo para el cerro. El primer filtro que más falla es la falta de escena despejada después del evento (169 casos): la cámara diaria puede cubrir ese hueco.
+- Cargar los resultados por banda de V5 2025 (archivo 21, albedo por banda) para la fila de albedo, que hoy solo tiene 2022.
 
 - Nieve MODIS de septiembre y octubre de 2025 (falta exportarla con el mismo formato).
 - Línea de nieve 2025 por las mismas cuencas de 2023: falta el contorno de esas cuencas (o usar las subcuencas oficiales de la DGA). Hoy 2025 usa celdas de 0,25°.

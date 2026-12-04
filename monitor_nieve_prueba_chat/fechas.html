@@ -34,6 +34,10 @@
 .picker .dia .puntos{position:absolute;left:0;right:0;bottom:3px;display:flex;justify-content:center;gap:2px}
 .picker .dia .puntos i{width:5px;height:5px;border-radius:50%;display:block}
 .picker .dia.sin-modis{color:var(--roca-3)}
+.picker .dia.con-hito{box-shadow:inset 0 0 0 2.5px var(--c-hito)}
+.picker .dia.con-hito[aria-current=true]{box-shadow:inset 0 0 0 2.5px var(--c-hito),0 0 0 1px var(--roca)}
+.marca-hito{display:inline-block;border:2px solid;border-radius:10px;padding:0 7px;font-size:.78rem;margin-right:6px;color:var(--roca)}
+.hito-dia{border-left:5px solid;padding:4px 0 4px 10px;background:var(--hielo-claro,#EEF4F8);border-radius:0 6px 6px 0}
 .picker .dia[aria-current=true]{background:var(--roca);color:#fff;border-color:var(--roca)}
 .picker .dia[aria-current=true] .puntos i{box-shadow:0 0 0 1px #fff}
 .picker .ley{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.76rem;color:var(--roca-2);margin-top:8px}
@@ -188,6 +192,8 @@ table.met tr.clic{cursor:pointer}
 <script src="datos/camaras.js"></script>
 <script src="datos/meteo_camaras.js"></script>
 <script src="datos/episodios_camaras.js"></script>
+<script src="datos/v5_2025.js"></script>
+<script src="datos/hitos.js"></script>
 <script src="assets/estudios.js"></script>
 <script src="assets/comun.js"></script>
 <script>
@@ -217,12 +223,24 @@ const EV = EV_TODOS.filter(e=>e.t1 >= inicioPeriodo(e.y) && e.t0 <= finPeriodo(e
 const PORFECHA = (lista, k='d') => { const m = {}; lista.forEach(r=>{ (m[r[k]] ||= []).push(r); }); return m; };
 const NB_DIA = PORFECHA(D.meteo);
 const BANDAS_DIA = PORFECHA(D.bands);
+// V5 de 2025 (datos/v5_2025.js) se suma a las detecciones de 2022 que vienen en assets/datos.js.
+const V5_25 = window.V5_2025 || {ev5:[], precip:[], fusion:[]};
+if (V5_25.ev5.length && !D.ev5.some(r=>r.d.startsWith('2025'))) D.ev5.push(...V5_25.ev5);
 const V5_DIA = PORFECHA(D.ev5);
+const BANDA_V5 = {E1:'E1 (bajo 3.000 m)', E2:'E2 (3.000 a 4.000 m)', E3:'E3 (4.000 a 5.000 m)', E4:'E4 (sobre 5.000 m)', escena:'toda la escena'};
+const V5_PRECIP = V5_25.precip.map(p=>Object.assign({}, p, {t0:N.parseFecha(p.d0), t1:N.parseFecha(p.d1)}));
+const V5_FUSION = V5_25.fusion.map(p=>Object.assign({}, p, {t0:N.parseFecha(p.d0), t1:N.parseFecha(p.d1)}));
+/* Hitos clave (datos/hitos.js): se marcan en el calendario, la línea de tiempo y el resumen del día. */
+const TIPOS_HITO = {ros:{col:N.COL['riesgo-alto'], nom:'Lluvia sobre nieve'}, nevada:{col:N.COL['cat-c'], nom:'Nevada'}, fusion:{col:N.COL['cat-b'], nom:'Fusión'}, particulas:{col:N.COL.fuente, nom:'Partículas'}, duda:{col:N.COL['cat-e'], nom:'Por revisar'}};
+const HITOS = (window.HITOS||[]).map(h=>Object.assign({}, h, {t0:N.parseFecha(h.d0), t1:N.parseFecha(h.d1||h.d0)}));
+const hitosDia = t => HITOS.filter(h=>h.t0<=t && h.t1>=t);
 const TIPOS_V5 = {
   'Nevada sólida / reinicio verificado':{col:N.COL['cat-c'], corto:'Nevada'},
   'Fusión cálida / pérdida de nieve':{col:N.COL['cat-a'], corto:'Fusión cálida'},
   'Candidato a deposición particulada':{col:N.COL.fuente, corto:'Posible depósito de partículas'},
-  'Anomalía espectral no atribuida':{col:N.COL['cat-e'], corto:'Anomalía sin atribuir'}
+  'Anomalía espectral no atribuida':{col:N.COL['cat-e'], corto:'Anomalía sin atribuir'},
+  'Candidato ROS':{col:N.COL['riesgo-alto'], corto:'Candidato a lluvia sobre nieve'},
+  'Cambio post-precipitación ambiguo':{col:N.COL['cat-b'], corto:'Cambio ambiguo tras precipitación'}
 };
 
 /* ---------- Cámaras fijas (fotos por día) ---------- */
@@ -669,6 +687,9 @@ function valoresDia(t){
   const ln = lineaDia(f); if (ln) r.linea = ln;
   const bs = BANDAS_DIA[f]; if (bs) r.albedo = Object.fromEntries(bs.map(b=>[b.b, b.a]));
   const v5 = V5_DIA[f]; if (v5) r.v5 = v5;
+  const hs = hitosDia(t); if (hs.length) r.hitos = hs;
+  const pv = V5_PRECIP.find(p=>p.t0<=t && p.t1>=t); if (pv) r.v5precip = pv;
+  const fv = V5_FUSION.find(p=>p.t0<=t && p.t1>=t); if (fv) r.v5fusion = fv;
   const ev = EV.filter(e=>e.t0<=t && e.t1>=t); if (ev.length) r.ev = ev;
   CAMS.forEach(c=>{ const x = camDia(c, f); if (x) (r.cam ||= {})[c.id] = x; const m = climaDia(c, f); if (m) (r.clima ||= {})[c.id] = Object.assign({ros:rosDia(c, f)}, m); });
   if (est.csv && est.csv.datos[f]) r.csv = est.csv.datos[f];
@@ -690,6 +711,7 @@ function filas(){
   const hayEv = EV.some(e=>e.t1>=a && e.t0<=b);
   const cn = N.CUENCAS.find(c=>c.id===est.cuenca).nom;
   const fs = [
+    {k:'hitos', t:'Hitos clave', h:26, ok:HITOS.some(h=>h.t1>=a && h.t0<=b), vacio:'Sin hitos marcados este año.'},
     {k:'ev', t:'Eventos del catastro', h:54, ok:hayEv, vacio:'Sin eventos registrados en este período.'},
     {k:'pp', t:`Precipitación diaria, ${cn} (mm)`, h:84, ok:hayMet||hayNb, vacio: met.cargando ? 'Consultando ERA5...' : 'Sin meteorología para este período.'},
     {k:'iso', t:`Isoterma 0 °C estimada, ${cn} (m)`, h:96, ok:hayMet||hayNb, vacio: met.cargando ? 'Consultando ERA5...' : 'Sin meteorología para este período.'},
@@ -697,7 +719,7 @@ function filas(){
     {k:'nieve', t:'Nieve MODIS en el área de estudio (km²)', h:88, ok:hayNieve, vacio: nieve.error ? 'No se pudo cargar: '+nieve.error+'.' : indiceNieve.includes(est.anio) && !nieve.meta ? 'Cargando...' : 'Sin imagen MODIS para este año todavía.'},
     {k:'nubes', t:'Nubes MODIS (% del área)', h:40, ok:hayNieve, vacio:'Sin imagen MODIS para este año todavía.'},
     {k:'alb', t:'Albedo Sentinel-2 por banda de altura', h:88, ok:hayAlb, vacio:'Sin escenas procesadas para este año (por ahora solo 2022).'},
-    {k:'v5', t:'Detecciones satelitales V5', h:40, ok:hayV5, vacio:'Sin detecciones para este año (por ahora solo 2022).'}
+    {k:'v5', t:'Detecciones satelitales V5 (franjas: precipitación y fusión según V5)', h:40, ok:hayV5, vacio:'Sin detecciones para este año (hay para 2022 y 2025).'}
   ];
   CAMS.slice().reverse().forEach(c=>{ const hay = DIAS.some(t=>camDia(c, iso(t)));
     const cl = climaDe(c, est.anio), hayC = !!(cl && cl.dia), vacioC = cl && cl.cargando ? 'Pidiendo el clima a Open-Meteo...' : cl && cl.error ? 'Sin clima: '+cl.error+'.' : 'Sin clima para este año.';
@@ -920,8 +942,21 @@ function pintarFila(f, X, bw, W, ML, MR){
     });
     return;
   }
+  if (f.k==='hitos'){
+    const [a,b] = rango();
+    HITOS.filter(h=>h.t1>=a && h.t0<=b).forEach(h=>{
+      const x0 = X(Math.max(h.t0,a))-bw/2, x1 = X(Math.min(h.t1,b))+bw/2, col = (TIPOS_HITO[h.tipo]||TIPOS_HITO.duda).col;
+      const r = nodo('rect', {x:x0, y:f.y0+4, width:Math.max(6,x1-x0), height:16, rx:4, fill:col, opacity:.9}); const tt = document.createElementNS(NS, 'title'); tt.textContent = h.titulo; r.appendChild(tt);
+    });
+    return;
+  }
   if (f.k==='v5'){
-    DIAS.forEach(t=>{ (V5_DIA[iso(t)]||[]).forEach((r,k)=>{ const tp = TIPOS_V5[r.e] || {col:N.COL['cat-e']}; nodo('circle', {cx:X(t), cy:f.y0+9+k*11, r: r.c==='Alta'?5:3.5, fill:tp.col, stroke:'var(--papel)', 'stroke-width':1.2}); }); });
+    const [a,b] = rango();
+    // franjas de fondo: eventos de precipitación (celeste) y episodios de fusión (ámbar) según V5
+    V5_PRECIP.filter(p=>p.t1>=a && p.t0<=b).forEach(p=>{ const x0 = X(Math.max(p.t0,a))-bw/2, x1 = X(Math.min(p.t1,b))+bw/2; nodo('rect', {x:x0, y:f.y0, width:Math.max(2,x1-x0), height:f.hh, fill:N.COL.hielo, opacity:.35}); });
+    V5_FUSION.filter(p=>p.t1>=a && p.t0<=b).forEach(p=>{ const x0 = X(Math.max(p.t0,a))-bw/2, x1 = X(Math.min(p.t1,b))+bw/2; nodo('rect', {x:x0, y:f.y0+f.hh-5, width:Math.max(2,x1-x0), height:5, fill:N.COL['cat-b'], opacity:.8}); });
+    // un punto por tipo de detección y día (en 2025 puede haber varias bandas el mismo día)
+    DIAS.forEach(t=>{ const vistos = {}; (V5_DIA[iso(t)]||[]).filter(r=>vistos[r.e] ? false : (vistos[r.e] = true)).forEach((r,k)=>{ const tp = TIPOS_V5[r.e] || {col:N.COL['cat-e']}; nodo('circle', {cx:X(t), cy:f.y0+9+k*11, r: r.c==='Alta'?5:3.5, fill:tp.col, stroke:'var(--papel)', 'stroke-width':1.2}); }); });
     return;
   }
   if (f.k.startsWith('csv:')){
@@ -941,7 +976,10 @@ function tooltipDia(t){
   if (v.linea) l.push(`<div>Línea de nieve (${N.esc(nomZona(est.zona))}): ${textoLinea(v.linea.todas)}; norte ${textoLinea(v.linea.norte)}, sur ${textoLinea(v.linea.sur)}</div>`);
   if (v.nie!=null) l.push(`<div>Nieve vista ${N.num(v.nie)} km²${v.gnie!=null?', '+txtRelleno()+' '+N.num(v.gnie)+' km²':''}, último despejado ${N.num(v.rnie)} km²; nubes ${N.num(v.nub)} %</div>`);
   if (v.albedo) l.push(`<div>Albedo: ${Object.entries(v.albedo).map(([k,a])=>k+' '+N.num(a,2)).join(', ')}</div>`);
+  if (v.hitos) l.push(v.hitos.map(h=>`<div><b>Hito: ${N.esc(h.titulo)}</b></div>`).join(''));
   if (v.v5) l.push(v.v5.map(r=>`<div>V5: ${N.esc((TIPOS_V5[r.e]||{}).corto||r.e)} en ${r.b} (confianza ${N.esc(r.c.toLowerCase())})</div>`).join(''));
+  if (v.v5precip) l.push(`<div>V5: evento de precipitación ${v.v5precip.id} (${N.num(v.v5precip.mm,1)} mm ERA5-Land)</div>`);
+  if (v.v5fusion) l.push(`<div>V5: episodio de fusión ${v.v5fusion.id}</div>`);
   if (v.clima) CAMS.forEach(c=>{ const m = v.clima[c.id]; if (m) l.push(`<div>${N.esc(c.mira.nombre)}: ${N.num(m.pp_mm,1)} mm (lluvia a 1.900 m ${N.num(m.lluvia_media_mm,1)} mm); isoterma ${N.num(m.iso_med)} m${m.iso_con_pp!=null?', con precipitación '+N.num(m.iso_con_pp)+' m':''}; cumbre ${N.num(m.t_min_cumbre,1)} a ${N.num(m.t_max_cumbre,1)} °C${m.ros && m.ros.mm>0?'; posible lluvia sobre nieve '+N.num(m.ros.mm,1)+' mm':''}</div>`); });
   CAMS.forEach(c=>{ const e = episodioDia(c, v.f); if (e) l.push(`<div><b>${N.esc(e.titulo)}</b></div>`); });
   if (v.cam) CAMS.forEach(c=>{ const x = v.cam[c.id]; if (x) l.push(`<div>${N.esc(c.nombre)}: Provincia ${textoNivel(c, x.p)}; derecha ${textoNivel(c, x.r)}; cielo ${N.esc(x.c||'sin dato')} (${x.lista.length} ${x.lista.length===1?'foto':'fotos'})</div>`); });
@@ -954,6 +992,7 @@ function tooltipDia(t){
 function resumen(){
   const t = est.dia, f = iso(t), v = valoresDia(t), b = [];
   el('tituloDia').textContent = largo(t).replace(/^./, c=>c.toUpperCase());
+  if (v.hitos) b.push(v.hitos.map(h=>`<div class="hito-dia" style="border-left-color:${(TIPOS_HITO[h.tipo]||TIPOS_HITO.duda).col}"><h3>Hito clave: ${N.esc(h.titulo)}</h3><p class="small muted">${corto(h.t0)}${h.d1&&h.d1!==h.d0?' a '+corto(h.t1):''} · ${N.esc((TIPOS_HITO[h.tipo]||TIPOS_HITO.duda).nom)}</p><p>${N.esc(h.texto)}</p></div>`).join(''));
   // eventos
   b.push(`<div><h3>Eventos del catastro</h3>${v.ev ? v.ev.map(e=>`<button type="button" class="ev-dia" data-ev="${e.id}"><span class="punto" style="background:${N.CAT[e.cat].col}"></span><span>${N.esc(e.tipo)}</span><span class="x">${N.esc(e.lugar)}, ${corto(e.t0)}${e.d1&&e.d1!==e.d0?' a '+corto(e.t1):''}</span></button>`).join('') : `<p class="vacio">Ninguno este día.${proximo(t)}</p>`}</div>`);
   // cámaras fijas
@@ -978,10 +1017,12 @@ function resumen(){
   } else if (v.ppNb!=null) b.push(`<div><h3>Meteorología (notebook)</h3><p>${N.num(v.ppNb,1)} mm; isoterma ${N.num(v.isoNb)} m.</p></div>`);
   else b.push(`<div><h3>Meteorología</h3><p class="vacio">${met.cargando?'Consultando ERA5...':met.error?'ERA5 no disponible ('+N.esc(met.error)+').':'Sin datos.'}</p></div>`);
   // satélite 2022
-  if (v.albedo || v.v5){
+  if (v.albedo || v.v5 || v.v5precip || v.v5fusion){
     let h = '<div><h3>Sentinel-2 y detecciones V5</h3>';
+    if (v.v5precip) h += `<p class="small">Evento de precipitación ${v.v5precip.id}: ${corto(v.v5precip.t0)}${v.v5precip.d1!==v.v5precip.d0?' a '+corto(v.v5precip.t1):''}, ${N.num(v.v5precip.mm,1)} mm (ERA5-Land).</p>`;
+    if (v.v5fusion) h += `<p class="small">Episodio de fusión ${v.v5fusion.id}: ${corto(v.v5fusion.t0)}${v.v5fusion.d1!==v.v5fusion.d0?' a '+corto(v.v5fusion.t1):''} (${N.esc(v.v5fusion.sensores)}).</p>`;
     if (v.albedo) h += `<p>Albedo por banda: ${N.BANDAS.filter(x=>v.albedo[x.k]!=null).map(x=>`<span class="fila" style="display:inline-flex;gap:4px;margin-right:10px"><span class="linea" style="background:${x.col}"></span>${x.k} ${N.num(v.albedo[x.k],2)}</span>`).join('')}</p>`;
-    if (v.v5) h += v.v5.map(r=>`<p class="small"><span class="punto" style="background:${(TIPOS_V5[r.e]||{}).col};display:inline-block;margin-right:5px"></span>${N.esc(r.e)} en ${r.b}, confianza ${N.esc(r.c.toLowerCase())}.</p>`).join('');
+    if (v.v5) h += v.v5.map(r=>`<p class="small"><span class="punto" style="background:${(TIPOS_V5[r.e]||{}).col};display:inline-block;margin-right:5px"></span>${N.esc(r.e)} en ${N.esc(BANDA_V5[r.b]||r.b)}, confianza ${N.esc(r.c.toLowerCase())}${r.s?' ('+N.esc(r.s)+')':''}.</p>`).join('');
     b.push(h+'</div>');
   }
   if (v.csv && est.csvSel.length) b.push(`<div><h3>${N.esc(est.csv.nombre)}</h3><p>${est.csvSel.filter(c=>v.csv[c]!=null).map(c=>`${N.esc(c)}: ${N.num(v.csv[c], Math.abs(v.csv[c])<10?2:0)}`).join('<br>')||'Sin valores este día.'}</p></div>`);
@@ -1176,7 +1217,8 @@ function pintarDia(){
   const i = DIAS.indexOf(est.dia);
   el('diaActual').textContent = largo(est.dia);
   const nev = EV.filter(e=>e.t0<=est.dia && e.t1>=est.dia).length;
-  el('marcaEv').innerHTML = nev ? `<span class="punto" style="display:inline-block;background:${N.CAT[EV.find(e=>e.t0<=est.dia && e.t1>=est.dia).cat].col};margin-right:4px"></span>${nev} ${nev===1?'noticia':'noticias'}` : '';
+  const hsd = hitosDia(est.dia);
+  el('marcaEv').innerHTML = (hsd.length ? `<span class="marca-hito" style="border-color:${(TIPOS_HITO[hsd[0].tipo]||TIPOS_HITO.duda).col}">Hito: ${N.esc(hsd[0].titulo)}</span> ` : '') + (nev ? `<span class="punto" style="display:inline-block;background:${N.CAT[EV.find(e=>e.t0<=est.dia && e.t1>=est.dia).cat].col};margin-right:4px"></span>${nev} ${nev===1?'noticia':'noticias'}` : '');
   if (!el('picker').hidden) pintarPicker();
   el('mapaFecha').innerHTML = `${corto(est.dia)}<small>${nieve.meta && nieve.idx[iso(est.dia)]!=null ? 'nieve MODIS, '+TEXTO_NUBES[modoNubes()][0] : 'sin imagen de nieve este día'}</small>`;
   pintarNieve(); pintarLineaMapa(); pintarEventosMapa(); marcarLinea(); resumen(); calendario();
@@ -1238,13 +1280,17 @@ function pintarPicker(){
     const t = new Date(y, m, d).getTime(), evs = EV.filter(e=>e.t0<=t && e.t1>=t);
     const cats = ORDEN_CAT.filter(c=>evs.some(e=>e.cat===c));
     const sinModis = nieve.meta && nieve.idx[iso(t)]==null;
-    const titulo = largo(t) + (evs.length ? ': ' + evs.map(e=>e.tipo).join('; ') : '') + (sinModis ? ' (sin imagen MODIS)' : '');
+    const hs = hitosDia(t);
+    const titulo = largo(t) + (evs.length ? ': ' + evs.map(e=>e.tipo).join('; ') : '') + (hs.length ? '. Hito: ' + hs.map(h=>h.titulo).join('; ') : '') + (sinModis ? ' (sin imagen MODIS)' : '');
     const estilo = cats.length ? ` style="--c-ev-suave:color-mix(in srgb, ${N.CAT[cats[0]].col} 18%, white)"` : '';
-    h += `<button type="button" class="dia${evs.length?' con-ev':''}${sinModis?' sin-modis':''}" data-t="${t}" aria-current="${t===est.dia}" title="${N.esc(titulo)}"${estilo}>${d}${cats.length?`<span class="puntos">${cats.map(c=>`<i style="background:${N.CAT[c].col}"></i>`).join('')}</span>`:''}</button>`;
+    const estiloH = hs.length ? `${estilo ? estilo.slice(0,-1)+';' : ' style="'}--c-hito:${(TIPOS_HITO[hs[0].tipo]||TIPOS_HITO.duda).col}"` : estilo;
+    h += `<button type="button" class="dia${evs.length?' con-ev':''}${hs.length?' con-hito':''}${sinModis?' sin-modis':''}" data-t="${t}" aria-current="${t===est.dia}" title="${N.esc(titulo)}"${estiloH}>${d}${cats.length?`<span class="puntos">${cats.map(c=>`<i style="background:${N.CAT[c].col}"></i>`).join('')}</span>`:''}</button>`;
   }
   h += '</div>';
   const catsAnio = ORDEN_CAT.filter(c=>EV.some(e=>e.y===y && e.cat===c));
   h += `<div class="ley">${catsAnio.length ? catsAnio.map(c=>`<span><i class="punto" style="background:${N.CAT[c].col}"></i>${N.CAT[c].nom}</span>`).join('') : '<span>No hay noticias este año en el período de estudio.</span>'}</div>`;
+  const hitosMes = HITOS.filter(x=>x.t1 >= primero.getTime() && x.t0 <= new Date(y, m, nd).getTime());
+  if (hitosMes.length) h += `<div class="lista-ev lista-hitos"><div class="small muted">Hitos clave del mes (borde de color en el día)</div>${hitosMes.map(x=>`<button type="button" data-hito-pick="${x.t0}"><span class="punto" style="background:${(TIPOS_HITO[x.tipo]||TIPOS_HITO.duda).col}"></span><span class="f">${x.d1&&x.d1!==x.d0 ? new Date(x.t0).getDate()+' a '+corto(x.t1).replace(/ \d{4}$/,'') : corto(x.t0).replace(/ \d{4}$/,'')}</span><span>${N.esc(x.titulo)}</span></button>`).join('')}</div>`;
   if (delMes.length) h += `<div class="lista-ev">${delMes.map(e=>`<button type="button" data-ev-pick="${e.id}"><span class="punto" style="background:${N.CAT[e.cat].col}"></span><span class="f">${e.d1&&e.d1!==e.d0 ? new Date(e.t0).getDate()+' a '+corto(e.t1).replace(/ \d{4}$/,'') : corto(e.t0).replace(/ \d{4}$/,'')}</span><span>${N.esc(e.tipo)} <span class="muted">(${N.esc(e.sitio||e.lugar)})</span></span></button>`).join('')}</div>`;
   else h += '<p class="muted small" style="margin-top:8px">Sin noticias este mes.</p>';
   el('picker').innerHTML = h;
@@ -1263,6 +1309,7 @@ el('picker').addEventListener('click', e=>{
   const br = e.target.closest('[data-ir-mes]'); if (br){ mesPicker = +br.dataset.irMes; pintarPicker(); return; }
   const bd = e.target.closest('.dia'); if (bd){ irA(+bd.dataset.t); abrirPicker(false); el('abrirFecha').focus(); return; }
   const be = e.target.closest('[data-ev-pick]'); if (be){ abrirPicker(false); seleccionarEvento(+be.dataset.evPick, true); }
+  const bh = e.target.closest('[data-hito-pick]'); if (bh){ irA(+bh.dataset.hitoPick); abrirPicker(false); el('abrirFecha').focus(); }
 });
 el('picker').addEventListener('keydown', e=>{
   if (e.key==='Escape'){ abrirPicker(false); el('abrirFecha').focus(); e.stopPropagation(); return; }
@@ -1354,6 +1401,10 @@ window.CONTEXTO_CHAT = async ()=>{
     if (v.ev) o.eventos_catastro = v.ev.map(e=>(N.CAT[e.cat] ? N.CAT[e.cat].nom : e.cat) + (e.titulo ? ': '+e.titulo : ''));
     Object.assign(o, limpio({pp_cuenca_mm:v.pp, isoterma_cuenca_m:v.iso, nieve_modis_km2:v.nie, nubes_modis_pct:v.nub, nieve_sobre_despejado_pct:v.pnie}));
     if (v.linea && v.linea.todas) o.linea_nieve_zona = textoLinea(v.linea.todas);
+    if (v.hitos) o.hitos_clave = v.hitos.map(h=>h.titulo+': '+h.texto);
+    if (v.v5) o.v5 = v.v5.map(r=>`${r.e}, ${BANDA_V5[r.b]||r.b}, confianza ${r.c}, ${r.s}`);
+    if (v.v5precip) o.v5_evento_precipitacion = `${v.v5precip.id} (${v.v5precip.d0} a ${v.v5precip.d1}, ${v.v5precip.mm} mm ERA5-Land)`;
+    if (v.v5fusion) o.v5_episodio_fusion = `${v.v5fusion.id} (${v.v5fusion.d0} a ${v.v5fusion.d1})`;
     if (c){
       const cam = camDia(c, f), cl = climaDia(c, f), det = detalleCerro(c, f), lp = lineaDia(f, c.mira.nombre), ep = episodioDia(c, f), ros = cl && rosDia(c, f);
       o.camara = cam ? limpio(cam) : 'sin foto';
@@ -1368,11 +1419,13 @@ window.CONTEXTO_CHAT = async ()=>{
   const c = CAMS[0], x = c && camDia(c, f0), imgs = [];
   const mp = window.CAPTURAR_MAPA_CHAT && window.CAPTURAR_MAPA_CHAT(mapa); if (mp) imgs.push(Object.assign({tipo:'mapa'}, mp));
   if (x){ const k = Math.min(fotoElegida[c.id+f0] ?? x.fotos.indexOf(x.principal), x.lista.length-1); imgs.push({tipo:'foto', url:x.lista[k].img, nota:`cámara UDD hacia el ${c.mira.nombre}, ${f0}; a la izquierda el ${c.zonas.provincia}, a la derecha el ${c.zonas.derecha}`}); }
-  return {titulo:`Datos por fecha, ${f0}`, texto:`${cab}\n\nResumen del día que muestra la página:\n${resumenTxt}\n\nDatos de 21 días alrededor de la fecha elegida (una línea JSON por día; camara = niveles observados, era5_cerro = clima ERA5 del cerro, modis_provincia = nieve MODIS del Cerro Provincia):\n${filas.join('\n')}`, imagenes:imgs};
+  const v5txt = window.V5_2025 && est.anio===2025 ? `\n\nResumen de la corrida V5.4 de 2025 (satélite): ${JSON.stringify(window.V5_2025.resumen)}. ${window.V5_2025.fuente}` : '';
+  const hitosTxt = HITOS.length ? '\n\nHitos clave marcados en el calendario: ' + HITOS.map(h=>`${h.d0}${h.d1&&h.d1!==h.d0?' a '+h.d1:''}: ${h.titulo}`).join('; ') + '.' : '';
+  return {titulo:`Datos por fecha, ${f0}`, texto:`${cab}${v5txt}${hitosTxt}\n\nResumen del día que muestra la página:\n${resumenTxt}\n\nDatos de 21 días alrededor de la fecha elegida (una línea JSON por día; camara = niveles observados, era5_cerro = clima ERA5 del cerro, modis_provincia = nieve MODIS del Cerro Provincia):\n${filas.join('\n')}`, imagenes:imgs};
 };
 })();
 
 </script>
-<script src="assets/chat.js?v=4"></script>
+<script src="assets/chat.js?v=5"></script>
 </body>
 </html>
