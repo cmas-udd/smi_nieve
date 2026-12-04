@@ -22,7 +22,7 @@ cuadro,fecha,hora_camara,nieve_provincia,nieve_derecha,nieve_fondo,cielo
 21,2025-06-20,17:00,2,1,1,despejado
 22,2025-06-21,15:00,2,1,1,nubes
 23,2025-06-21,18:00,2,1,1,nubes
-24,2025-06-22,13:00,2,0,1,bruma
+24,2025-06-22,13:00,3,0,1,bruma
 25,2025-06-23,19:00,1,0,1,despejado
 26,2025-06-23,15:00,1,0,1,despejado
 27,2025-06-24,17:00,1,0,1,despejado

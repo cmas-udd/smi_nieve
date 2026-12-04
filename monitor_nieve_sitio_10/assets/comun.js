@@ -447,6 +447,8 @@ function capasReferencia(mapa, extra=[], opciones={}){
   if (window.ESTUDIOS){ g.estudios = capaEstudios(); items.push({id:'estudios', etiqueta:'Estudios (papers)', muestra:`<span class="cuadro" style="background:transparent;border:1.5px dashed ${COL.estudio}"></span>`, capa:g.estudios, activo:papersActivos()}); }
   // opciones.apagadas: todas las capas del panel parten apagadas (el usuario las enciende).
   if (opciones.apagadas) items.forEach(it=>{ it.activo = false; });
+  // opciones.encendidas: solo esas capas parten prendidas; el resto parte apagado.
+  if (opciones.encendidas) items.forEach(it=>{ it.activo = opciones.encendidas.includes(it.id); });
   const panel = panelCapas(mapa, items, opciones.abierto);
   if (window.ESTUDIOS){
     panel.estado('estudios', `${ESTUDIOS.filter(e=>e.geom).length} con sitio en la zona; ${ESTUDIOS.length} en total (ver página Estudios).`);

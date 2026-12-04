@@ -90,6 +90,10 @@ table.met td.num{text-align:right}
 .etq-linea.elegida{background:var(--hielo);border-color:#fff;box-shadow:0 0 0 2px var(--hielo)}
 table.met tr.clic{cursor:pointer}
 .foto-cam{position:relative;margin-top:2px}
+.etq-linea.fija{font-weight:700;border-width:2px;z-index:1000}
+.ficha-cerro{margin:6px 0 8px;padding:8px 10px;border-radius:var(--r-s);background:var(--hielo-claro,#EAF2F7);font-size:.88rem}
+.ficha-cerro div{margin:2px 0} .ficha-cerro .k{color:var(--roca-2);display:inline-block;min-width:74px}
+.etq-provincia{font:700 12px "Archivo",sans-serif;color:#1B2530;background:rgba(255,255,255,.85);padding:1px 5px;border-radius:3px;white-space:nowrap;border:1px solid #1B2530}
 .foto-cam img{display:block;width:100%;height:auto;border-radius:var(--r-s);border:1px solid var(--neblina);background:#1E2A30}
 .foto-cam .pie-foto{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;font-size:.8rem;color:var(--roca-2)}
 .foto-cam .pie-foto button{font:inherit;font-size:.95rem;background:var(--papel);border:1px solid var(--neblina-2);border-radius:var(--r-s);width:30px;height:26px;cursor:pointer;color:var(--roca)}
@@ -98,6 +102,9 @@ table.met tr.clic{cursor:pointer}
 .niveles-cam dt{color:var(--roca-2)} .niveles-cam dd{margin:0}
 .clima-cam{margin-top:10px}
 .clima-cam h4{font:600 .92rem "Archivo",sans-serif;font-stretch:87.5%;margin:0 0 4px}
+.episodios-cam button{font:inherit;background:none;border:0;padding:0;color:var(--hielo);cursor:pointer;text-decoration:underline;text-align:left}
+.episodio-hoy{margin-top:8px;padding:7px 10px;border-radius:var(--r-s);background:var(--papel);border-left:3px solid var(--c,#2E6F95);font-size:.88rem}
+.episodio-hoy b{font-weight:600}
 .aviso-ros{margin-top:6px;padding:6px 9px;border-radius:var(--r-s);background:var(--c-ev-suave, #FBEFF3);border-left:3px solid var(--cat-a);font-size:.86rem}
 .mk-cam{width:14px;height:14px;border-radius:3px;background:var(--roca);border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)}
 .mk-mira{width:10px;height:10px;transform:rotate(45deg);background:var(--hielo);border:1.5px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)}
@@ -176,6 +183,7 @@ table.met tr.clic{cursor:pointer}
 <script src="datos/nieve_indice.js"></script>
 <script src="datos/camaras.js"></script>
 <script src="datos/meteo_camaras.js"></script>
+<script src="datos/episodios_camaras.js"></script>
 <script src="assets/estudios.js"></script>
 <script src="assets/comun.js"></script>
 <script>
@@ -300,6 +308,18 @@ function rosDia(c, f){
   return {mm:Math.round(mm*10)/10, previo:np};
 }
 
+/* Episodios revisados foto a foto (datos/episodios_camaras.js). */
+const EPIS = window.EPISODIOS_CAMARAS || {};
+const TIPO_EPI = {rapido:['derretimiento rápido', '#C2410C'], lento:['nieve que dura', '#2E6F95'], no_vista:['nevada que no se ve', '#7C5CC4'], lluvia:['lluvia en la cumbre', '#B0306A']};
+function episodiosDe(c, y){ return (EPIS[c.id] && EPIS[c.id][y]) || []; }
+function episodioDia(c, f){ return episodiosDe(c, f.slice(0,4)).find(e=>e.ini<=f && f<=e.fin) || null; }
+function bloqueEpisodios(c, f){
+  const l = episodiosDe(c, f.slice(0,4)); if (!l.length) return '';
+  const hoy = episodioDia(c, f), t = e => TIPO_EPI[e.tipo] || ['episodio', N.COL.roca];
+  return `${hoy ? `<div class="episodio-hoy" style="--c:${t(hoy)[1]}"><b>${N.esc(hoy.titulo)}</b><br>${N.esc(hoy.texto)}</div>` : ''}
+    <div class="clima-cam episodios-cam"><h4>Episodios de ${f.slice(0,4)} en esta cámara</h4>${l.map(e=>`<div class="small" style="margin:3px 0"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${t(e)[1]};margin-right:5px"></span><button type="button" data-cam-ir="${e.ini}">${N.esc(corto(N.parseFecha(e.ini)))}</button>: ${N.esc(e.titulo.replace(/^[^:]*:\s*/, ''))}</div>`).join('')}</div>`;
+}
+
 function textoNivel(c, n){ return n==null ? 'sin observar' : c.niveles[n]; }
 
 /* ---------- Años ---------- */
@@ -393,7 +413,9 @@ async function cargarLinea(anio){
       b[m.laderas[li]] = {m:lin, cal:m.calidades[ci], nie, nub, err};
     });
     lineaN.meta = m;
-    if (!est.zona || !m.zonas.some(z=>z.id===est.zona)) est.zona = zonaCercana(est.cuenca);
+    const fija = m.zonas.find(z=>z.fija && CAMS.some(c=>c.mira.nombre===z.id));
+    if (fija && !est.zonaElegida) est.zona = fija.id;
+    else if (!est.zona || !m.zonas.some(z=>z.id===est.zona)) est.zona = zonaCercana(est.cuenca);
   }catch(e){ lineaN.error = e.message; }
 }
 /* Se ocultan las zonas muy chicas y las que tienen el centro fuera del área de estudio. */
@@ -404,6 +426,12 @@ function zonaCercana(cid){
   let mejor = null, dm = Infinity;
   zonasVisibles().forEach(z=>{ const d = N.distanciaKm(c, z); if (d < dm){ dm = d; mejor = z; } });
   return mejor ? mejor.id : null;
+}
+/* Detalle MODIS diario del cerro que mira la cámara (preparar_nieve.py, zonas fijas). */
+function detalleCerro(c, f){
+  const d = lineaN.meta && lineaN.meta.detalle_fijas && lineaN.meta.detalle_fijas[c.mira.nombre]; if (!d) return null;
+  const fila = d.filas.find(x=>x[0]===f); if (!fila) return null;
+  const o = {}; d.cols.forEach((k,i)=>o[k]=fila[i]); o._d = d; return o;
 }
 function lineaDia(f, z){ return lineaN.por[f] && lineaN.por[f][z || est.zona] || null; }
 function textoLinea(x){ if (!x) return 'sin dato'; return x.m!=null && (x.cal==='ok' || x.cal==='dudosa') ? N.num(x.m)+' m'+(x.cal==='dudosa'?' (dudosa)':'') : ETQ_CAL[x.cal] || x.cal; }
@@ -524,17 +552,18 @@ if (mapa){
     {id:'nieve', etiqueta:'Nieve MODIS del día', muestra:'<span class="cuadro" style="background:#F4F7F9;border:1px solid var(--neblina-2)"></span>', capa:capas.nieve},
     {id:'linea', etiqueta:'Línea de nieve por zona', muestra:'<span class="cuadro" style="background:var(--roca);border-radius:3px"></span>', capa:capas.linea},
     {id:'eventos', etiqueta:'Eventos del catastro del año', muestra:`<span class="punto" style="background:${N.COL['cat-a']}"></span>`, capa:capas.eventos},
-    {id:'camaras', etiqueta:'Cámaras fijas', muestra:'<span class="mk-cam" style="display:inline-block;width:11px;height:11px"></span>', capa:capas.camaras},
+    {id:'camaras', etiqueta:'Cámara UDD y Cerro Provincia', muestra:'<span class="mk-cam" style="display:inline-block;width:11px;height:11px"></span>', capa:capas.camaras},
     {id:'subcuencas', etiqueta:'Subcuencas DGA', muestra:'<span class="cuadro" style="background:transparent;border:1.5px solid #fff;box-shadow:0 0 0 1px var(--roca-3)"></span>', capa:capas.subcuencas}
-  ], {caminos:false});
+  ], {encendidas:['nieve', 'camaras', 'rios']});   // el resto de las capas parte apagado
   panel = ref.panel;
+  capas.sel.remove();   // la selección de eventos sigue a la capa de eventos, que parte apagada
   /* Botones a la vista para prender y apagar las capas del día (siguen sincronizados con el panel Capas). */
   const botones = L.control({position:'bottomleft'});
   botones.onAdd = ()=>{
     const d = L.DomUtil.create('div', 'botones-capas');
     d.innerHTML = `<button type="button" class="toggle" data-capa-rapida="nieve" aria-pressed="true"><span class="cuadro" style="background:#F4F7F9;border:1px solid var(--roca-3)"></span>Nieve del día</button>
-      <button type="button" class="toggle" data-capa-rapida="linea" aria-pressed="true"><span class="cuadro" style="background:var(--roca);border:1.5px solid #fff;border-radius:3px"></span>Línea de nieve</button>
-      <button type="button" class="toggle" data-capa-rapida="eventos" aria-pressed="true"><span class="punto" style="background:${N.COL['cat-a']}"></span>Eventos</button>`;
+      <button type="button" class="toggle" data-capa-rapida="linea" aria-pressed="false"><span class="cuadro" style="background:var(--roca);border:1.5px solid #fff;border-radius:3px"></span>Línea de nieve</button>
+      <button type="button" class="toggle" data-capa-rapida="eventos" aria-pressed="false"><span class="punto" style="background:${N.COL['cat-a']}"></span>Eventos</button>`;
     L.DomEvent.disableClickPropagation(d);
     d.addEventListener('click', e=>{
       const b = e.target.closest('[data-capa-rapida]'); if (!b) return;
@@ -555,6 +584,12 @@ if (mapa){
   el('optNubes').value = est.nubes;
   el('optNubes').addEventListener('change', e=>{ est.nubes = e.target.value; N.guardado.escribir('fechas.nubes', est.nubes); pintarDia(); });
   CAMS.forEach(c=>{
+    // campo de visión aproximado (unos 55°, centrado en el cerro) y área donde se resume MODIS (6 km sobre 1.200 m)
+    const rumbo = Math.atan2((c.mira.lon-c.lon)*Math.cos(c.lat*Math.PI/180), c.mira.lat-c.lat), dist = Math.hypot((c.mira.lon-c.lon)*Math.cos(c.lat*Math.PI/180), c.mira.lat-c.lat)*1.6;
+    const pto = a => [c.lat + dist*Math.cos(a), c.lon + dist*Math.sin(a)/Math.cos(c.lat*Math.PI/180)];
+    L.polygon([[c.lat,c.lon], pto(rumbo-0.48), pto(rumbo), pto(rumbo+0.48)], {color:N.COL.roca, weight:1, dashArray:'3 4', fillColor:N.COL.hielo, fillOpacity:.07, interactive:false}).addTo(capas.camaras);
+    L.circle([c.mira.lat,c.mira.lon], {radius:6000, color:N.COL.hielo, weight:1.5, fill:false, dashArray:'6 4', interactive:false}).addTo(capas.camaras);
+    L.marker([c.mira.lat,c.mira.lon], {icon:L.divIcon({className:'', html:`<div class="etq-provincia">${N.esc(c.mira.nombre)} · ${N.num(c.mira.alt)} m</div>`, iconSize:null, iconAnchor:[-8,22]}), interactive:false, keyboard:false}).addTo(capas.camaras);
     L.polyline([[c.lat,c.lon],[c.mira.lat,c.mira.lon]], {color:N.COL.roca, weight:1.6, dashArray:'5 4', opacity:.85, interactive:false}).addTo(capas.camaras);
     L.marker([c.mira.lat,c.mira.lon], {icon:L.divIcon({className:'', html:'<div class="mk-mira"></div>', iconSize:[10,10]}), title:c.mira.nombre}).bindTooltip(`${N.esc(c.mira.nombre)}, ${N.num(c.mira.alt)} m`).addTo(capas.camaras);
     L.marker([c.lat,c.lon], {icon:L.divIcon({className:'', html:'<div class="mk-cam"></div>', iconSize:[14,14]}), title:c.nombre})
@@ -584,13 +619,13 @@ function pintarLineaMapa(){
   zonasVisibles().forEach(z=>{
     const x = lineaDia(f, z.id), t = x && x.todas, ok = t && t.m!=null && (t.cal==='ok'||t.cal==='dudosa'), elegido = z.id===est.zona;
     const txt = ok ? N.num(t.m)+' m' : t ? (ETQ_CAL[t.cal]||t.cal) : 'sin dato';
-    L.marker([z.lat, z.lon], {icon:L.divIcon({className:'', html:`<div class="etq-linea${ok?'':' sin'}${elegido?' elegida':''}">${txt}</div>`, iconSize:null}), keyboard:false, pane:'markerPane'})
+    L.marker([z.lat, z.lon], {icon:L.divIcon({className:'', html:`<div class="etq-linea${ok?'':' sin'}${elegido?' elegida':''}${z.fija?' fija':''}">${z.fija?N.esc(z.id)+': ':''}${txt}</div>`, iconSize:null}), keyboard:false, pane:'markerPane'})
       .bindTooltip(`Línea de nieve, ${N.esc(nomZona(z))}<br>todas ${textoLinea(t)}; norte ${textoLinea(x&&x.norte)}; sur ${textoLinea(x&&x.sur)}`)
       .on('click', ev=>{ L.DomEvent.stopPropagation(ev); elegirZona(z.id); }).addTo(capas.linea);
   });
   panel.estado('linea', lineaN.meta ? 'Altura en que la nieve empieza, según MODIS, en el centro de cada zona. Clic para verla en la línea de tiempo.' : `Sin línea de nieve para ${est.anio}.`);
 }
-function elegirZona(id){ est.zona = id; const s = el('zona'); if (s) s.value = id; linea(); pintarLineaMapa(); resumen(); }
+function elegirZona(id){ est.zona = id; est.zonaElegida = true; const s = el('zona'); if (s) s.value = id; linea(); pintarLineaMapa(); resumen(); }
 function marcaPixel(){
   if (!mapa) return;
   if (marcaPx){ marcaPx.remove(); marcaPx = null; }
@@ -665,6 +700,7 @@ function filas(){
   CAMS.slice().reverse().forEach(c=>{ const hay = DIAS.some(t=>camDia(c, iso(t)));
     const cl = climaDe(c, est.anio), hayC = !!(cl && cl.dia), vacioC = cl && cl.cargando ? 'Pidiendo el clima a Open-Meteo...' : cl && cl.error ? 'Sin clima: '+cl.error+'.' : 'Sin clima para este año.';
     fs.splice(fs.findIndex(x=>x.k==='linea')+1, 0,
+      {k:'cmod:'+c.id, cam:c, t:`Nieve MODIS en el ${c.mira.nombre}: % de la cara que ve la cámara`, h:60, ok:!!(lineaN.meta && lineaN.meta.detalle_fijas && lineaN.meta.detalle_fijas[c.mira.nombre]), vacio:'Sin MODIS del cerro para este año (se calcula con preparar_nieve.py desde los archivos MODIS diarios).'},
       {k:'cpp:'+c.id, cam:c, t:`Precipitación en el ${c.mira.nombre} (ERA5, mm)`, h:70, ok:hayC, vacio:vacioC},
       {k:'ciso:'+c.id, cam:c, t:`Isoterma 0 °C sobre el ${c.mira.nombre} (m)`, h:120, ok:hayC, vacio:vacioC},
       {k:'ct:'+c.id, cam:c, t:`Temperatura en la cumbre del ${c.mira.nombre} (°C, mínima a máxima)`, h:56, ok:hayC, vacio:vacioC});
@@ -725,10 +761,11 @@ const LEYENDAS = {
   nieve: ()=>[[N.COL.e1, 'vista ese día', 'cuadro'], [N.COL.hielo, 'último día despejado', 'linea']].concat(nieve.pkG ? [[N.COL['cat-d'], txtRelleno(), 'discontinua']] : []),
   alb: ()=>N.BANDAS.map(b=>[b.col, b.nom, 'linea']),
   v5: ()=>Object.values(TIPOS_V5).map(t=>[t.col, t.corto, 'punto']),
+  cmod: f=>[[N.COL.hielo, 'visto ese día', 'cuadro'], [N.COL['roca-3'], 'rellenado bajo nubes', 'cuadro'], [N.COL['cat-c'], 'cumbre con nieve', 'punto']],
   cpp: f=>[[N.COL['roca-3'], 'total', 'cuadro'], [N.COL.hielo, 'lluvia a 1.900 m', 'cuadro'], [N.COL['cat-a'], 'lluvia sobre nieve vista por la cámara', 'cuadro-punto']],
   ciso: f=>[[N.COL.e3, 'media del día', 'linea'], [N.COL['cat-a'], 'en las horas con precipitación', 'punto']],
   ct: f=>[[N.COL['cat-b'], 'rango del día', 'cuadro']],
-  cam: f=>[[N.COL.hielo, f.cam.zonas.provincia, 'cuadro'], [N.COL['cat-c'], f.cam.zonas.derecha, 'punto'], [N.COL['roca-3'], 'sin ver (nubes o bruma)', 'hueco']]
+  cam: f=>[[N.COL.hielo, f.cam.zonas.provincia, 'cuadro'], [N.COL['cat-c'], f.cam.zonas.derecha, 'punto'], [N.COL['roca-3'], 'sin ver (nubes o bruma)', 'hueco'], ['#C2410C', 'franja: episodio revisado', 'cuadro']],
 };
 function escalaY(f, vals, min0){
   const v = vals.filter(isFinite); let lo = min0!=null ? min0 : Math.min(...v), hi = Math.max(...v);
@@ -748,6 +785,15 @@ function polilinea(pts, attrs){ // corta en huecos
 }
 function pintarFila(f, X, bw, W, ML, MR){
   const bwi = Math.max(1, bw-1);
+  if (f.k.startsWith('cmod:')){
+    const c = f.cam, Y = v => f.y0 + f.hh - v/100*f.hh;
+    [50,100].forEach(v=>{ nodo('line', {x1:ML, x2:W-MR, y1:Y(v), y2:Y(v), stroke:'var(--neblina)', 'stroke-dasharray':'2 3'}); texto(W-MR, Y(v)-3, v+' %', {'text-anchor':'end', 'font-size':10.5, fill:'var(--roca-3)'}); });
+    DIAS.forEach(t=>{ const d = detalleCerro(c, iso(t)); if (!d || d.cara_nieve_pct==null) return;
+      const nub = d.cara_nubes_cruda_pct!=null && d.cara_nubes_cruda_pct>50;
+      if (d.cara_nieve_pct>0) nodo('rect', {x:X(t)-bwi/2, y:Y(d.cara_nieve_pct), width:bwi, height:Y(0)-Y(d.cara_nieve_pct), fill:nub ? N.COL['roca-3'] : N.COL.hielo, opacity:nub ? .45 : .9, rx:Math.min(2,bwi/3)});
+      if (d.cumbre===2) nodo('circle', {cx:X(t), cy:f.y0+3, r:2.4, fill:N.COL['cat-c']}); });
+    return;
+  }
   if (/^(cpp|ciso|ct):/.test(f.k)){
     const c = f.cam, m = DIAS.map(t=>climaDia(c, iso(t)));
     if (f.k.startsWith('cpp:')){
@@ -777,6 +823,9 @@ function pintarFila(f, X, bw, W, ML, MR){
   }
   if (f.k.startsWith('cam:')){
     const c = f.cam, Y = n => f.y0 + f.hh - n/4*f.hh;
+    episodiosDe(c, String(est.anio)).forEach(e=>{ const a = N.parseFecha(e.ini), b = N.parseFecha(e.fin); if (b<DIAS[0] || a>DIAS[DIAS.length-1]) return;
+      const x0 = X(Math.max(a, DIAS[0]))-bw/2, x1 = X(Math.min(b, DIAS[DIAS.length-1]))+bw/2;
+      nodo('rect', {x:x0, y:f.y0, width:x1-x0, height:f.hh, fill:(TIPO_EPI[e.tipo]||[0,N.COL.roca])[1], opacity:.1}); });
     for (let n=1; n<=4; n++){ nodo('line', {x1:ML, x2:W-MR, y1:Y(n), y2:Y(n), stroke:'var(--neblina)', 'stroke-dasharray':'2 3'}); texto(W-MR, Y(n)-3, NIV_CORTO[n], {'text-anchor':'end', 'font-size':10.5, fill:'var(--roca-3)'}); }
     DIAS.forEach(t=>{
       const x = camDia(c, iso(t)); if (!x) return;
@@ -881,6 +930,7 @@ function tooltipDia(t){
   if (v.albedo) l.push(`<div>Albedo: ${Object.entries(v.albedo).map(([k,a])=>k+' '+N.num(a,2)).join(', ')}</div>`);
   if (v.v5) l.push(v.v5.map(r=>`<div>V5: ${N.esc((TIPOS_V5[r.e]||{}).corto||r.e)} en ${r.b} (confianza ${N.esc(r.c.toLowerCase())})</div>`).join(''));
   if (v.clima) CAMS.forEach(c=>{ const m = v.clima[c.id]; if (m) l.push(`<div>${N.esc(c.mira.nombre)}: ${N.num(m.pp_mm,1)} mm (lluvia a 1.900 m ${N.num(m.lluvia_media_mm,1)} mm); isoterma ${N.num(m.iso_med)} m${m.iso_con_pp!=null?', con precipitación '+N.num(m.iso_con_pp)+' m':''}; cumbre ${N.num(m.t_min_cumbre,1)} a ${N.num(m.t_max_cumbre,1)} °C${m.ros && m.ros.mm>0?'; posible lluvia sobre nieve '+N.num(m.ros.mm,1)+' mm':''}</div>`); });
+  CAMS.forEach(c=>{ const e = episodioDia(c, v.f); if (e) l.push(`<div><b>${N.esc(e.titulo)}</b></div>`); });
   if (v.cam) CAMS.forEach(c=>{ const x = v.cam[c.id]; if (x) l.push(`<div>${N.esc(c.nombre)}: Provincia ${textoNivel(c, x.p)}; derecha ${textoNivel(c, x.r)}; cielo ${N.esc(x.c||'sin dato')} (${x.lista.length} ${x.lista.length===1?'foto':'fotos'})</div>`); });
   if (v.csv) est.csvSel.forEach(c=>{ if (v.csv[c]!=null) l.push(`<div>${N.esc(c)}: ${N.num(v.csv[c], Math.abs(v.csv[c])<10?2:0)}</div>`); });
   if (l.length===1) l.push('<div class="s">Sin datos este día.</div>');
@@ -894,7 +944,7 @@ function resumen(){
   // eventos
   b.push(`<div><h3>Eventos del catastro</h3>${v.ev ? v.ev.map(e=>`<button type="button" class="ev-dia" data-ev="${e.id}"><span class="punto" style="background:${N.CAT[e.cat].col}"></span><span>${N.esc(e.tipo)}</span><span class="x">${N.esc(e.lugar)}, ${corto(e.t0)}${e.d1&&e.d1!==e.d0?' a '+corto(e.t1):''}</span></button>`).join('') : `<p class="vacio">Ninguno este día.${proximo(t)}</p>`}</div>`);
   // cámaras fijas
-  CAMS.forEach(c=>{ if (camFechas(c, String(est.anio)).length || climaDe(c, est.anio)) b.push(bloqueCamara(c, f, v.cam && v.cam[c.id]).replace(/<\/div>$/, bloqueClima(c, f)+bloqueDGA(c)+'</div>')); });
+  CAMS.forEach(c=>{ if (camFechas(c, String(est.anio)).length || climaDe(c, est.anio)) b.push(bloqueCamara(c, f, v.cam && v.cam[c.id]).replace(/<\/div>$/, bloqueEpisodios(c, f)+bloqueClima(c, f)+bloqueDGA(c)+'</div>')); });
   // nieve
   if (v.nie!=null){
     let h = `<div><h3>Nieve MODIS</h3><div class="kpis"><div class="kpi"><div class="v">${N.num(v.nie)}</div><div class="e">km² de nieve vista</div></div><div class="kpi"><div class="v">${N.num(v.nub)} %</div><div class="e">del área bajo nubes</div></div><div class="kpi"><div class="v">${N.num(modoNubes()==='gee' && v.gnie!=null ? v.gnie : v.rnie)}</div><div class="e">km² estimados, ${modoNubes()==='gee' && v.gnie!=null ? txtRelleno() : 'último día despejado'}</div></div></div>`;
@@ -924,6 +974,9 @@ function resumen(){
   if (v.csv && est.csvSel.length) b.push(`<div><h3>${N.esc(est.csv.nombre)}</h3><p>${est.csvSel.filter(c=>v.csv[c]!=null).map(c=>`${N.esc(c)}: ${N.num(v.csv[c], Math.abs(v.csv[c])<10?2:0)}`).join('<br>')||'Sin valores este día.'}</p></div>`);
   el('resumenDia').innerHTML = b.join('');
   el('resumenDia').querySelectorAll('[data-ev]').forEach(x=>x.addEventListener('click', ()=>seleccionarEvento(+x.dataset.ev, false)));
+  el('resumenDia').querySelectorAll('[data-ir-cerro]').forEach(x=>x.addEventListener('click', ()=>{ const c = CAMS.find(k=>k.id===x.dataset.irCerro); if (!mapa || !c) return;
+    panel && panel.fijar('camaras', true); panel && panel.fijar('linea', true); est.zona = c.mira.nombre; elegirZona(c.mira.nombre);
+    mapa.fitBounds(L.latLngBounds([[c.lat,c.lon],[c.mira.lat,c.mira.lon]]).pad(0.6)); el('mapa').scrollIntoView({behavior:'smooth', block:'center'}); }));
   el('resumenDia').querySelectorAll('[data-dga]').forEach(x=>x.addEventListener('click', ()=>{ const [id,i] = x.dataset.dga.split('|'), e = dgaCerca[id][+i]; if (!mapa) return;
     panel && panel.fijar('estaciones_dga', true); mapa.setView([e.lat, e.lon], 12); L.popup({maxWidth:300}).setLatLng([e.lat, e.lon]).setContent(N.popupDGA(e.f.properties)).openOn(mapa); el('mapa').scrollIntoView({behavior:'smooth', block:'center'}); }));
   el('resumenDia').querySelectorAll('[data-cam-ir]').forEach(x=>x.addEventListener('click', ()=>irA(N.parseFecha(x.dataset.camIr))));
@@ -932,8 +985,17 @@ function resumen(){
   const pc = el('pxCanvas');
   if (pc) pc.addEventListener('click', ev=>{ const r = pc.getBoundingClientRect(), k = Math.floor((ev.clientX-r.left)/r.width*nieve.meta.fechas.length); irA(N.parseFecha(nieve.meta.fechas[Math.max(0,Math.min(nieve.meta.fechas.length-1,k))])); });
 }
+function fichaCerro(c, f, x){
+  const fl = [], d = detalleCerro(c, f), li = lineaDia(f, c.mira.nombre), m = climaDia(c, f), n1 = v => v==null ? 's/d' : N.num(v,1);
+  fl.push(`<div><span class="k">Cámara</span>${x ? `${N.esc(textoNivel(c, x.p))}; cielo ${N.esc(x.c||'sin dato')}` : 'sin foto este día'}</div>`);
+  if (d || li) fl.push(`<div><span class="k">MODIS</span>${li && li.todas ? 'línea de nieve '+textoLinea(li.todas)+'; ' : ''}${d ? `nieve en la cara que ve la cámara ${n1(d.cara_nieve_pct)} %${d.cara_nubes_cruda_pct!=null && d.cara_nubes_cruda_pct>50 ? ' (nublado, '+N.num(d.cara_nubes_cruda_pct)+' % rellenado con días cercanos)' : d.cara_nubes_cruda_pct!=null ? ' (nubes '+N.num(d.cara_nubes_cruda_pct)+' %)' : ''}; cumbre ${d.cumbre===2?'con nieve':d.cumbre===1?'sin nieve':'sin dato'}` : ''}</div>`);
+  else if (indiceNieve.includes(+f.slice(0,4))) fl.push(`<div><span class="k">MODIS</span>sin dato este día</div>`);
+  if (m) fl.push(`<div><span class="k">ERA5</span>${n1(m.pp_mm)} mm (${n1(m.nieve_cm)} cm de nieve), isoterma ${N.num(m.iso_con_pp ?? m.iso_med)} m${m.iso_con_pp!=null?' con precipitación':''}, cumbre ${n1(m.t_min_cumbre)} a ${n1(m.t_max_cumbre)} °C</div>`);
+  fl.push(`<div class="small" style="margin-top:4px"><button type="button" data-ir-cerro="${c.id}" style="font:inherit;background:none;border:0;padding:0;color:var(--hielo);cursor:pointer;text-decoration:underline">Ver el ${N.esc(c.mira.nombre)} en el mapa</button></div>`);
+  return `<div class="ficha-cerro">${fl.join('')}</div>`;
+}
 function bloqueCamara(c, f, x){
-  const tit = `<h3>${N.esc(c.nombre)}</h3><p class="vacio" style="margin-bottom:4px">Mira hacia el ${N.esc(c.mira.nombre)} (${N.num(c.mira.alt)} m). La hora del sello no se usa: solo cuenta el día.</p>`;
+  const tit = `<h3>${N.esc(c.mira.nombre)} (${N.num(c.mira.alt)} m)</h3><p class="vacio" style="margin-bottom:4px">${N.esc(c.nombre)}. La hora del sello no se usa: solo cuenta el día.</p>${fichaCerro(c, f, x)}`;
   if (!x){
     const vz = camVecinas(c, f), bt = (d, txt) => d ? `<button type="button" class="btn sec" data-cam-ir="${d}" style="font-size:.84rem;padding:3px 10px">${txt} ${corto(N.parseFecha(d))}</button>` : '';
     return `<div>${tit}<p class="vacio">Sin foto este día.</p><div class="fila" style="gap:6px;margin-top:6px">${bt(vz.ant,'&#8249; foto del')}${bt(vz.sig,'foto del')}${vz.sig?' &#8250;':''}</div></div>`;
@@ -1142,7 +1204,7 @@ async function cambiarAnio(y, t){
 el('anio').addEventListener('change', e=>{ est.sel = null; cambiarAnio(+e.target.value); });
 el('cuenca').innerHTML = N.CUENCAS.map(c=>`<option value="${c.id}">${c.nom}</option>`).join('');
 el('cuenca').value = est.cuenca;
-el('cuenca').addEventListener('change', e=>{ est.cuenca = e.target.value; N.guardado.escribir('fechas.cuenca', est.cuenca); const z = zonaCercana(est.cuenca); if (z) est.zona = z; pintarZonas(); pintarEstadoMet(); linea(); pintarLineaMapa(); resumen(); });
+el('cuenca').addEventListener('change', e=>{ est.cuenca = e.target.value; N.guardado.escribir('fechas.cuenca', est.cuenca); const z = zonaCercana(est.cuenca); if (z){ est.zona = z; est.zonaElegida = true; } pintarZonas(); pintarEstadoMet(); linea(); pintarLineaMapa(); resumen(); });
 el('zona').addEventListener('change', e=>elegirZona(e.target.value));
 const paso = k => { const i = DIAS.indexOf(est.dia); if (i+k>=0 && i+k<DIAS.length) irA(DIAS[i+k]); };
 el('ant').addEventListener('click', ()=>paso(-1));
@@ -1222,6 +1284,7 @@ el('bajar').addEventListener('click', ()=>{
     r.v5 = v.v5 ? v.v5.map(x=>x.e+' '+x.b).join('; ') : '';
     r.eventos = v.ev ? v.ev.map(x=>x.cat+' '+x.tipo+' ('+x.sitio+')').join('; ') : '';
     CAMS.forEach(c=>{ const m = v.clima && v.clima[c.id], cl = climaDe(c, est.anio); if (cl && cl.cols) cl.cols.slice(1).forEach(k=>{ r[`clima_${c.id}_${k}`] = m && m[k]!=null ? m[k] : ''; }); if (cl && cl.cols){ const np = nivelPrevio(c, v.f); r[`camara_${c.id}_nivel_previo`] = np ? np.n : ''; r[`clima_${c.id}_lluvia_sobre_nieve_mm`] = m && m.ros ? m.ros.mm : ''; } });
+    CAMS.forEach(c=>{ const e = episodioDia(c, v.f); r[`camara_${c.id}_episodio`] = e ? e.titulo : ''; });
     CAMS.forEach(c=>{ const x = v.cam && v.cam[c.id]; r[`camara_${c.id}_nieve_provincia`] = x && x.p!=null ? x.p : ''; r[`camara_${c.id}_nieve_derecha`] = x && x.r!=null ? x.r : ''; r[`camara_${c.id}_nieve_fondo`] = x && x.fo!=null ? x.fo : ''; r[`camara_${c.id}_cielo`] = x ? x.c||'' : ''; r[`camara_${c.id}_fotos`] = x ? x.lista.length : ''; });
     if (est.csv) est.csvSel.forEach(c=>{ r[c] = v.csv && v.csv[c]!=null ? v.csv[c] : ''; });
     return r;

@@ -60,6 +60,12 @@ ALTURA_MIN_CELDA = 2000  # una celda se usa si tiene al menos PIXELES_ALTOS_MIN 
 PIXELES_ALTOS_MIN = 300
 DESPEJADO_MIN = 200      # píxeles sin nubes que necesita una celda para calcular la línea
 NUBES_MAX_PCT = 50.0     # sobre este % de nubes (después del relleno) la línea queda como "nubes"
+# Zonas fijas que se calculan además de las celdas (van primero en la lista). "camara" es desde dónde
+# se fotografía el cerro: con ella se separa la cara visible (laderas que miran hacia la cámara, ±70°).
+ZONAS_FIJAS = [
+    {"id": "Cerro Provincia", "lat": -33.4269, "lon": -70.4344, "alt": 2750, "radio_km": 6.0, "alt_min": 1200,
+     "camara": {"lat": -33.3916, "lon": -70.5011}},
+]
 
 
 def fecha_de(texto):
@@ -157,7 +163,24 @@ def linea_desde_modis(fechas, clases, cruda, perfil, elev, aspecto, anio, origen
         norte = np.isfinite(aspecto) & ((aspecto >= 270) | (aspecto < 90))
     LADERAS, CALIDADES = ["todas", "norte", "sur"], ["ok", "dudosa", "nubes", "sin_nieve", "sin_datos"]
     bins = np.arange(0, 7050, 50)
-    zonas, mascaras = [], []
+    zonas, mascaras, fijas = [], [], []
+    for zf in ZONAS_FIJAS:
+        dy = (lat - zf["lat"]) * 111.2
+        dx = (lon - zf["lon"]) * 111.2 * np.cos(np.radians(zf["lat"]))
+        z = valido & (np.hypot(dx, dy) <= zf["radio_km"]) & (np.nan_to_num(elev) >= zf["alt_min"])
+        if z.sum() < 50:
+            continue
+        cara = np.zeros(z.shape, bool)
+        if zf.get("camara") and aspecto is not None:
+            c0 = zf["camara"]
+            rumbo = (np.degrees(np.arctan2((c0["lon"] - zf["lon"]) * np.cos(np.radians(zf["lat"])), c0["lat"] - zf["lat"])) + 360) % 360
+            dif = np.abs(((aspecto - rumbo) + 180) % 360 - 180)
+            cara = z & np.isfinite(aspecto) & (dif <= 70)
+        cumbre = np.unravel_index(np.argmin(np.where(z, np.hypot(dx, dy), np.inf)), z.shape)
+        zonas.append({"id": zf["id"], "lat": zf["lat"], "lon": zf["lon"], "nombre": zf["id"], "pixeles": int(z.sum()),
+                      "pequena": False, "fija": True, "radio_km": zf["radio_km"], "alt_min": zf["alt_min"]})
+        mascaras.append(z)
+        fijas.append((zf, z, cara, cumbre))
     for a in sorted(set(zip(ci[valido], cj[valido]))):
         z = valido & (ci == a[0]) & (cj == a[1])
         if z.sum() < PIXELES_MIN or (elev[z] >= ALTURA_MIN_CELDA).sum() < PIXELES_ALTOS_MIN:
@@ -208,7 +231,28 @@ def linea_desde_modis(fechas, clases, cruda, perfil, elev, aspecto, anio, origen
             d[3], d[4] = None, CALIDADES.index("sin_nieve"); corregidas += 1
         elif d[4] == 0 and d[7] is not None and d[7] > ERROR_DUDOSO_PCT:
             d[4] = CALIDADES.index("dudosa")
-    print(f"línea de nieve: {len(zonas)} celdas de {CELDA_GRADOS}°, {len(fechas)} días; {corregidas} pasaron a sin_nieve")
+    print(f"línea de nieve: {len(zonas)} zonas ({len(fijas)} fijas, celdas de {CELDA_GRADOS}°), {len(fechas)} días; {corregidas} pasaron a sin_nieve")
+    # Detalle diario de las zonas fijas: % de nieve en todo el cerro y en la cara que ve la cámara, y la cumbre.
+    pct = lambda a, b: None if b == 0 else round(100.0 * a / b, 1)
+    detalle = {}
+    for zf, z, cara, cum in fijas:
+        filas = []
+        for i, f in enumerate(fechas):
+            c, k = clases[i], cruda[i]
+            fila = [f]
+            for m in (z, cara):
+                nm = int(m.sum())
+                fila += [pct(int((m & (c == 2)).sum()), int((m & (c > 0)).sum())),
+                         pct(int((m & (k == 2)).sum()), int((m & (k > 0)).sum())),
+                         pct(int((m & (k == 0)).sum()), nm)]
+            fila += [int(c[cum]), int(k[cum])]
+            filas.append(fila)
+        detalle[zf["id"]] = {"lat": zf["lat"], "lon": zf["lon"], "alt": zf.get("alt"), "radio_km": zf["radio_km"], "alt_min": zf["alt_min"],
+                             "camara": zf.get("camara"), "pixeles": int(z.sum()), "pixeles_cara": int(cara.sum()),
+                             "cols": ["fecha", "nieve_pct", "nieve_cruda_pct", "nubes_cruda_pct", "cara_nieve_pct", "cara_nieve_cruda_pct",
+                                      "cara_nubes_cruda_pct", "cumbre", "cumbre_cruda"],
+                             "filas": filas}
+    out["detalle_fijas"] = detalle
     return out
 
 
