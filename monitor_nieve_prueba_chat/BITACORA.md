@@ -18,6 +18,7 @@ Repositorio: https://github.com/cmas-udd/smi_nieve (la versión vigente es la ca
 
 | Fecha | Solicitud | Qué se hizo |
 |---|---|---|
+| 2026-12-04 | [#7](https://github.com/cmas-udd/smi_nieve/pull/7) | Web de prueba `monitor_nieve_prueba_chat` (copia del sitio_10) con chat de IA "Preguntar sobre estos datos" en Datos por fecha y Predicción. Cada persona usa su propia clave de Anthropic (la misma de "Comentar con IA"); responde solo con los datos de la página y puede ver la foto del día. Detalle en `LEEME_CHAT.txt` de esa carpeta. El sitio_10 no se tocó salvo esta bitácora. |
 | 2026-12-04 | [#5](https://github.com/cmas-udd/smi_nieve/pull/5) | Capa "Disimilitud de embeddings, 2024 a 2025" en los dos mapas (apagada, valor al hacer clic). El GeoTIFF de GEE de 601 MB a 10 m se dejó en `datos/disimilitud_2024_2025.png` (100 m, 1,5 MB). |
 | 2026-12-04 | [#4](https://github.com/cmas-udd/smi_nieve/pull/4) | Se devolvió lo de las cuencas: la fila "Línea de nieve observada" vuelve a seguir la cuenca elegida y "Subcuencas DGA" vuelve a partir prendida. La línea del Cerro Provincia quedó en su propia fila. |
 | 2026-12-03 | [#3](https://github.com/cmas-udd/smi_nieve/pull/3) | Episodios de nieve vistos por la cámara (`datos/episodios_camaras.js`), Cerro Provincia como zona fija de MODIS con ficha del cerro en el resumen del día, fila MODIS del cerro en la línea de tiempo, campo de visión de la cámara en el mapa, capas por defecto. Se corrigió la observación del 22 de junio de 2025. |
