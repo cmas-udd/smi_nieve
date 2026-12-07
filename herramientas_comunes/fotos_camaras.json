@@ -1,0 +1,14 @@
+{
+  "nota": "Cámaras de las que se guarda una foto diaria (GitHub Actions, .github/workflows/fotos_camaras.yml). tipo youtube: transmisión en vivo de YouTube; tipo ipcamlive: alias de ipcamlive.com. activa false para pausar una cámara.",
+  "camaras": [
+    {"id": "laparva_fabres", "centro": "La Parva", "nombre": "Mirador de Fabres", "tipo": "youtube", "fuente": "6VuSjlG3qnE", "activa": true},
+    {"id": "elcolorado_parador", "centro": "El Colorado", "nombre": "Parador Pista", "tipo": "youtube", "fuente": "FWidaf7LWPY", "activa": true},
+    {"id": "elcolorado_cima", "centro": "El Colorado", "nombre": "Mirador Cima", "tipo": "youtube", "fuente": "9aFWhm5XRJo", "activa": true},
+    {"id": "vallenevado_mirador", "centro": "Valle Nevado", "nombre": "Mirador", "tipo": "youtube", "fuente": "BQrd_T39oGM", "activa": true},
+    {"id": "vallenevado_gondola", "centro": "Valle Nevado", "nombre": "La Góndola", "tipo": "youtube", "fuente": "nFhaQUonFJE", "activa": true},
+    {"id": "vallenevado_puertadelsol", "centro": "Valle Nevado", "nombre": "Hotel Puerta del Sol", "tipo": "youtube", "fuente": "tmS73xQ4zVc", "activa": true},
+    {"id": "vallenevado_fourchette", "centro": "Valle Nevado", "nombre": "Terraza La Fourchette", "tipo": "youtube", "fuente": "tWNxInShxZI", "activa": true},
+    {"id": "vallenevado_bajozero", "centro": "Valle Nevado", "nombre": "Bajo Zero", "tipo": "youtube", "fuente": "7oMMz6hvjyw", "activa": true},
+    {"id": "portillo_laguna", "centro": "Portillo", "nombre": "Laguna del Inca", "tipo": "ipcamlive", "fuente": "laguna", "activa": true}
+  ]
+}
