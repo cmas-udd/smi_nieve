@@ -1,0 +1,10 @@
+fecha,hora,id,centro,nombre,estado,metodo,bytes,md5
+2026-12-08,01:57,laparva_fabres,La Parva,Mirador de Fabres,ok,miniatura_maxresdefault_live,123505,db824b1803c4a8076d60232d8994c6c2
+2026-12-08,01:57,elcolorado_parador,El Colorado,Parador Pista,ok,miniatura_maxresdefault_live,126767,c8dd58754a77103eb4764da56726c6f3
+2026-12-08,01:57,elcolorado_cima,El Colorado,Mirador Cima,ok,miniatura_maxresdefault_live,172215,0676b0b716feb41beaab4cdae9098733
+2026-12-08,01:57,vallenevado_mirador,Valle Nevado,Mirador,ok,miniatura_maxresdefault_live,201137,9d4d5b280308031c02884ab90ac957c6
+2026-12-08,01:57,vallenevado_gondola,Valle Nevado,La Góndola,ok,miniatura_maxresdefault_live,39420,74f9fd034bdc9719a815ce8371387781
+2026-12-08,01:57,vallenevado_puertadelsol,Valle Nevado,Hotel Puerta del Sol,ok,miniatura_maxresdefault_live,43274,452fe11a1fc1b28632b9f6064d63a745
+2026-12-08,01:57,vallenevado_fourchette,Valle Nevado,Terraza La Fourchette,error,sin_imagen,0,
+2026-12-08,01:57,vallenevado_bajozero,Valle Nevado,Bajo Zero,ok,miniatura_maxresdefault_live,107511,f75e7c0b71f666d2930c4b42d4b5f700
+2026-12-08,01:57,portillo_laguna,Portillo,Laguna del Inca,ok,snapshot_ipcamlive,45806,765d5ec357e073cfb19ec5416c72817d
