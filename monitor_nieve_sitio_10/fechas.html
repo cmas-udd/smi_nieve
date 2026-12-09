@@ -190,6 +190,7 @@ table.met tr.clic{cursor:pointer}
 <script src="datos/episodios_camaras.js"></script>
 <script src="datos/v5_2025.js"></script>
 <script src="datos/hitos.js"></script>
+<script src="datos/bandas_2025.js"></script>
 <script src="assets/estudios.js"></script>
 <script src="assets/comun.js"></script>
 <script>
@@ -218,6 +219,9 @@ const EV_TODOS = D.cat.map(e=>Object.assign({}, e, {t0:N.parseFecha(e.d0), t1:N.
 const EV = EV_TODOS.filter(e=>e.t1 >= inicioPeriodo(e.y) && e.t0 <= finPeriodo(e.y));
 const PORFECHA = (lista, k='d') => { const m = {}; lista.forEach(r=>{ (m[r[k]] ||= []).push(r); }); return m; };
 const NB_DIA = PORFECHA(D.meteo);
+// Albedo 2025 (datos/bandas_2025.js, Sentinel-2 y Landsat) se suma al de 2022 de assets/datos.js. Los registros sin s son Sentinel-2.
+if (window.BANDAS_2025 && !D.bands.some(r=>r.d.startsWith('2025'))) D.bands.push(...window.BANDAS_2025.bandas);
+const esS2 = r => !r.s || r.s==='Sentinel';
 const BANDAS_DIA = PORFECHA(D.bands);
 // V5 de 2025 (datos/v5_2025.js) se suma a las detecciones de 2022 que vienen en assets/datos.js.
 const V5_25 = window.V5_2025 || {ev5:[], precip:[], fusion:[]};
@@ -681,7 +685,7 @@ function valoresDia(t){
   const nb = NB_DIA[f]; if (nb) Object.assign(r, {ppNb:nb[0].p, isoNb:nb[0].iso});
   const s = nieve.stats && nieve.stats[f]; if (s) Object.assign(r, {nie:s[0].nieve_km2, rnie:s[0].nieve_estimada_km2, gnie:s[0].nieve_gee_km2, nub:s[0].nubes_pct, gnub:s[0].nubes_gee_pct, pnie:s[0].nieve_sobre_despejado_pct});
   const ln = lineaDia(f); if (ln) r.linea = ln;
-  const bs = BANDAS_DIA[f]; if (bs) r.albedo = Object.fromEntries(bs.map(b=>[b.b, b.a]));
+  const bs = BANDAS_DIA[f]; if (bs){ const orden = bs.slice().sort((x,y)=>esS2(x)-esS2(y)); r.albedo = Object.fromEntries(orden.map(b=>[b.b, b.a])); r.albedoSensor = [...new Set(bs.map(b=>b.s||'Sentinel'))].join(' y '); }
   const v5 = V5_DIA[f]; if (v5) r.v5 = v5;
   const hs = hitosDia(t); if (hs.length) r.hitos = hs;
   const pv = V5_PRECIP.find(p=>p.t0<=t && p.t1>=t); if (pv) r.v5precip = pv;
@@ -714,7 +718,7 @@ function filas(){
     {k:'linea', t:`Línea de nieve observada, ${nomZona(est.zona)} (m)`, h:96, ok:!!lineaN.meta && DIAS.some(t=>lineaDia(iso(t))), vacio: indiceNieve.includes(est.anio) && !lineaN.meta && !lineaN.error ? 'Cargando...' : 'Sin línea de nieve para este año todavía.'},
     {k:'nieve', t:'Nieve MODIS en el área de estudio (km²)', h:88, ok:hayNieve, vacio: nieve.error ? 'No se pudo cargar: '+nieve.error+'.' : indiceNieve.includes(est.anio) && !nieve.meta ? 'Cargando...' : 'Sin imagen MODIS para este año todavía.'},
     {k:'nubes', t:'Nubes MODIS (% del área)', h:40, ok:hayNieve, vacio:'Sin imagen MODIS para este año todavía.'},
-    {k:'alb', t:'Albedo Sentinel-2 por banda de altura', h:88, ok:hayAlb, vacio:'Sin escenas procesadas para este año (por ahora solo 2022).'},
+    {k:'alb', t:'Albedo por banda de altura (Sentinel-2 con línea; Landsat en círculos huecos, 2025)', h:88, ok:hayAlb, vacio:'Sin escenas procesadas para este año (hay para 2022 y 2025).'},
     {k:'v5', t:'Detecciones satelitales V5 (franjas: precipitación y fusión según V5)', h:40, ok:hayV5, vacio:'Sin detecciones para este año (hay para 2022 y 2025).'}
   ];
   CAMS.slice().reverse().forEach(c=>{ const hay = DIAS.some(t=>camDia(c, iso(t)));
@@ -932,7 +936,9 @@ function pintarFila(f, X, bw, W, ML, MR){
   if (f.k==='alb'){
     const e = {lo:0, hi:1, paso:.5, Y:v=>f.y0+f.hh-v*f.hh}; ejeY(f, e, W, MR, 1);
     N.BANDAS.forEach(bd=>{
-      const pts = D.bands.filter(r=>r.b===bd.k).map(r=>[N.parseFecha(r.d), r.a]).filter(p=>p[0]>=DIAS[0] && p[0]<=DIAS[DIAS.length-1]).sort((p,q)=>p[0]-q[0]);
+      // Landsat (2025) va como círculos huecos sin línea: su albedo proxy no es comparable con el de Sentinel-2
+      D.bands.filter(r=>r.b===bd.k && !esS2(r)).forEach(r=>{ const t = N.parseFecha(r.d); if (t>=DIAS[0] && t<=DIAS[DIAS.length-1]) nodo('circle', {cx:X(t), cy:e.Y(r.a), r:3, fill:'none', stroke:bd.col, 'stroke-width':1.4}); });
+      const pts = D.bands.filter(r=>r.b===bd.k && esS2(r)).map(r=>[N.parseFecha(r.d), r.a]).filter(p=>p[0]>=DIAS[0] && p[0]<=DIAS[DIAS.length-1]).sort((p,q)=>p[0]-q[0]);
       if (pts.length > 1) nodo('path', {d:pts.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+' '+e.Y(p[1]).toFixed(1)).join(''), fill:'none', stroke:bd.col, 'stroke-width':1.8});
       pts.forEach(p=>nodo('circle', {cx:X(p[0]), cy:e.Y(p[1]), r:2.6, fill:bd.col}));
     });
@@ -1017,7 +1023,7 @@ function resumen(){
     let h = '<div><h3>Sentinel-2 y detecciones V5</h3>';
     if (v.v5precip) h += `<p class="small">Evento de precipitación ${v.v5precip.id}: ${corto(v.v5precip.t0)}${v.v5precip.d1!==v.v5precip.d0?' a '+corto(v.v5precip.t1):''}, ${N.num(v.v5precip.mm,1)} mm (ERA5-Land).</p>`;
     if (v.v5fusion) h += `<p class="small">Episodio de fusión ${v.v5fusion.id}: ${corto(v.v5fusion.t0)}${v.v5fusion.d1!==v.v5fusion.d0?' a '+corto(v.v5fusion.t1):''} (${N.esc(v.v5fusion.sensores)}).</p>`;
-    if (v.albedo) h += `<p>Albedo por banda: ${N.BANDAS.filter(x=>v.albedo[x.k]!=null).map(x=>`<span class="fila" style="display:inline-flex;gap:4px;margin-right:10px"><span class="linea" style="background:${x.col}"></span>${x.k} ${N.num(v.albedo[x.k],2)}</span>`).join('')}</p>`;
+    if (v.albedo) h += `<p>Albedo por banda (${N.esc(v.albedoSensor||'Sentinel')}): ${N.BANDAS.filter(x=>v.albedo[x.k]!=null).map(x=>`<span class="fila" style="display:inline-flex;gap:4px;margin-right:10px"><span class="linea" style="background:${x.col}"></span>${x.k} ${N.num(v.albedo[x.k],2)}</span>`).join('')}</p>`;
     if (v.v5) h += v.v5.map(r=>`<p class="small"><span class="punto" style="background:${(TIPOS_V5[r.e]||{}).col};display:inline-block;margin-right:5px"></span>${N.esc(r.e)} en ${N.esc(BANDA_V5[r.b]||r.b)}, confianza ${N.esc(r.c.toLowerCase())}${r.s?' ('+N.esc(r.s)+')':''}.</p>`).join('');
     b.push(h+'</div>');
   }
