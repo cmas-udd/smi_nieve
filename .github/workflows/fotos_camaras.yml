@@ -1,13 +1,13 @@
 # Guarda una foto diaria de cada cámara en vivo (herramientas_comunes/fotos_camaras.json).
 # Las fotos van a la rama "fotos-camaras" (carpeta fotos/AAAA/MM/), no a main, para no pesar en el sitio.
-# Corre a las 16:00 y 18:00 UTC (13:00 y 15:00 en Chile en verano, 12:00 y 14:00 en invierno);
-# la segunda pasada solo completa las cámaras que fallaron. También se puede correr a mano desde Actions.
+# GitHub atrasa las tareas programadas (en diciembre de 2026 corrían de madrugada), así que se intenta cada hora
+# entre las 13:00 y las 21:00 UTC; el script solo captura entre las 10:00 y las 18:00 de Chile y salta las cámaras
+# que ya tienen foto del día. También se puede correr a mano desde Actions.
 name: Foto diaria de las cámaras
 
 on:
   schedule:
-    - cron: '7 16 * * *'
-    - cron: '7 18 * * *'
+    - cron: '17 13-21 * * *'
   workflow_dispatch:
 
 permissions:
