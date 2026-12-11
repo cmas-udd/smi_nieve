@@ -38,3 +38,4 @@ fecha,hora,id,centro,nombre,estado,metodo,bytes,md5
 2026-12-11,05:00,vallenevado_fourchette,Valle Nevado,Terraza La Fourchette,error,sin_imagen,0,
 2026-12-11,05:00,vallenevado_bajozero,Valle Nevado,Bajo Zero,ok,miniatura_maxresdefault_live,107511,f75e7c0b71f666d2930c4b42d4b5f700
 2026-12-11,05:00,portillo_laguna,Portillo,Laguna del Inca,ok,snapshot_ipcamlive,33637,ce57cbeca783eda6ec9cda33bf0054bb
+2026-12-11,06:10,vallenevado_fourchette,Valle Nevado,Terraza La Fourchette,error,sin_imagen,0,
