@@ -10,6 +10,11 @@ Métodos, en orden:
 - ipcamlive: el estado de la transmisión (getcamerastreamstate.php) da el servidor y el id; de ahí la
   imagen fija snapshot.jpg.
 Las imágenes son de cada centro de esquí; se guardan solo para investigación.
+
+Reglas (agregadas el 10 de diciembre de 2026, porque GitHub atrasaba las tareas hasta la noche):
+- Solo se captura entre HORA_INICIO y HORA_FIN (hora de Chile); fuera de ese rango el script no hace nada.
+- Si la imagen es idéntica a la última guardada de esa cámara (transmisión detenida o miniatura sin
+  actualizar), no se guarda y se registra como "repetida"; la próxima pasada del día lo vuelve a intentar.
 """
 import csv, datetime as dt, hashlib, io, json, shutil, subprocess, sys, tempfile, urllib.request
 from pathlib import Path
@@ -18,6 +23,7 @@ from zoneinfo import ZoneInfo
 AQUI = Path(__file__).resolve().parent
 UA = {'User-Agent': 'Mozilla/5.0 (proyecto de investigación UDD, monitor de nieve)'}
 ANCHO_MAX = 1280
+HORA_INICIO, HORA_FIN = 10, 18  # captura solo con luz de día, hora de Chile
 
 
 def bajar(url, timeout=40):
@@ -84,6 +90,9 @@ def main(salida):
     salida = Path(salida)
     ahora = dt.datetime.now(ZoneInfo('America/Santiago'))
     fecha = ahora.strftime('%Y-%m-%d')
+    if not (HORA_INICIO <= ahora.hour < HORA_FIN) and '--forzar' not in sys.argv:
+        print(f'Son las {ahora:%H:%M} en Chile: fuera del horario de captura ({HORA_INICIO}:00 a {HORA_FIN}:00). No se hace nada.')
+        return
     cams = [c for c in json.loads((AQUI / 'fotos_camaras.json').read_text(encoding='utf-8'))['camaras'] if c.get('activa')]
     registro = salida / 'registro.csv'
     nuevo = not registro.exists()
@@ -99,6 +108,11 @@ def main(salida):
                 print(f'{c["id"]}: ya existe la foto de hoy'); continue
             print(f'{c["id"]} ({c["tipo"]})')
             b, metodo = youtube(c['fuente']) if c['tipo'] == 'youtube' else ipcamlive(c['fuente'])
+            previas = sorted(salida.glob(f'*/*/*_{c["id"]}.jpg'))
+            if b and previas and hashlib.md5(achicar(b)).hexdigest() == hashlib.md5(previas[-1].read_bytes()).hexdigest():
+                print(f'  igual a la última foto guardada ({previas[-1].name}): no se guarda')
+                w.writerow([fecha, ahora.strftime('%H:%M'), c['id'], c['centro'], c['nombre'], 'repetida', metodo, len(b), ''])
+                continue
             if b:
                 b = achicar(b)
                 destino.parent.mkdir(parents=True, exist_ok=True)
@@ -109,4 +123,5 @@ def main(salida):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1] if len(sys.argv) > 1 else 'fotos_camaras')
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    main(args[0] if args else 'fotos_camaras')
