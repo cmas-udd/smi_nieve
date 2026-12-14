@@ -228,3 +228,12 @@ datos/camaras.js, datos/camaras/   fotos y observaciones de las cámaras, datase
 datos/meteo_camaras.js            clima diario del cerro que mira cada cámara (ERA5)
 datos/estaciones_dga.geojson      estaciones de la Red Hidrométrica DGA en el área de estudio
 ```
+
+## Chat, pronóstico por altura y cámaras en vivo (unificado el 14 de diciembre de 2026)
+
+Antes estaban solo en la copia `monitor_nieve_prueba_chat`; ahora son parte de este sitio.
+
+- Chat "Preguntar sobre estos datos" (`assets/chat.js`), debajo del mapa en Datos por fecha y en Predicción. Cada persona usa su propia clave de Anthropic (la misma de "Comentar con IA"), guardada solo en su navegador; responde solo con lo que muestra la página: la fecha elegida, 21 días alrededor, el mapa como imagen, la foto de la cámara, V5 y los hitos. Sabe cuándo cambias de día y puede comparar fechas.
+- Pronóstico por altura a 16 días (`assets/pronostico_altura.js`), al final de Predicción: lluvia o nieve por altura en el Cerro Provincia y Portillo según GFS, ECMWF e ICON (Open-Meteo), con la regla de la isoterma menos 280 m.
+- Cámaras en vivo (`assets/camaras_vivo.js`), al final de Predicción: La Parva, El Colorado, Valle Nevado y Portillo. Una foto diaria de cada una se guarda en la rama `fotos-camaras` (workflow `.github/workflows/fotos_camaras.yml`).
+
