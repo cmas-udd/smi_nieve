@@ -136,9 +136,12 @@ table.met tr.clic{cursor:pointer}
 </div>
 
 <section class="dos-col" aria-label="Mapa y resumen del día">
-  <div style="position:relative">
-    <div id="mapa" class="mapa" role="region" aria-label="Mapa del día"></div>
-    <div class="mapa-fecha" id="mapaFecha"></div>
+  <div>
+    <div style="position:relative">
+      <div id="mapa" class="mapa" role="region" aria-label="Mapa del día"></div>
+      <div class="mapa-fecha" id="mapaFecha"></div>
+    </div>
+    <div id="chatAqui"></div>
   </div>
   <div class="panel">
     <div>
@@ -1410,7 +1413,55 @@ let rt; window.addEventListener('resize', ()=>{ clearTimeout(rt); rt = setTimeou
   if (evp){ ficha(); if (mapa && evp.lat!=null) mapa.setView([evp.lat, evp.lon], 10); }
   if (mapa) setTimeout(()=>mapa.invalidateSize(), 60);
 })();
+/* ---------- Contexto para el chat (assets/chat.js) ----------
+   Arma el texto con lo que la página muestra: el día elegido, el resumen del día y una tabla de 21 días alrededor. */
+window.SUGERENCIAS_CHAT = ['¿Qué pasó con la nieve del Cerro Provincia este día?', '¿Coinciden la cámara, MODIS y ERA5?', '¿Hubo condiciones de lluvia sobre nieve en estos días?', '¿Qué conviene revisar en los días cercanos?'];
+window.TITULO_CHAT = ()=>`Datos por fecha, ${iso(est.dia)}`;
+window.CONTEXTO_CHAT = async ()=>{
+  const t0 = est.dia, f0 = iso(t0), fmt = (v,d=0)=>v==null||v===''||Number.isNaN(v) ? '' : N.num(v,d);
+  const cuenca = (N.CUENCAS.find(c=>c.id===est.cuenca)||{}).nom || est.cuenca;
+  const capasOn = [...document.querySelectorAll('[data-capa]')].filter(x=>x.checked).map(x=>x.closest('label').textContent.trim()).join(', ');
+  const cab = [
+    `Página: Datos por fecha. Fecha elegida: ${f0}. Año: ${est.anio}. Período de estudio: junio a octubre.`,
+    `Cuenca elegida (meteorología de la línea de tiempo): ${cuenca}. Zona de la línea de nieve: ${nomZona(est.zona)||'sin zona'}.`,
+    `Capas prendidas en el mapa: ${capasOn||'ninguna'}. Leyenda de la nieve MODIS en el mapa: blanco = nieve vista ese día; celeste = nieve vista un día cercano (hoy bajo nubes); gris = nubes sin rellenar; sin color = sin nieve.`,
+    `Niveles de nieve de la cámara: 0 sin nieve, 1 solo la cresta, 2 parte alta, 3 hasta media ladera, 4 hasta el pie del cerro (observación visual de cada foto, máximo del día).`
+  ].join('\n');
+  const resumenTxt = (el('resumenDia').innerText||'').replace(/\n{2,}/g,'\n').slice(0, 7000);
+  // Una línea JSON por día, con los mismos datos que usan la línea de tiempo y el resumen (sin listas de fotos).
+  const limpio = o => { if (!o) return undefined; const r = {}; for (const k in o){ if (k[0]==='_' || k==='lista' || k==='fotos' || k==='principal') continue; const v = o[k]; if (v==null || v==='' || (typeof v==='number' && Number.isNaN(v))) continue; r[k] = typeof v==='number' ? Math.round(v*10)/10 : v; } return r; };
+  const filas = [];
+  for (let d=-10; d<=10; d++){
+    const t = t0 + d*DIA; if (!enPeriodo(t)) continue;
+    const v = valoresDia(t), f = v.f, c = CAMS[0], o = {fecha:f + (d===0 ? ' (elegido)' : '')};
+    if (v.ev) o.eventos_catastro = v.ev.map(e=>(N.CAT[e.cat] ? N.CAT[e.cat].nom : e.cat) + (e.titulo ? ': '+e.titulo : ''));
+    Object.assign(o, limpio({pp_cuenca_mm:v.pp, isoterma_cuenca_m:v.iso, nieve_modis_km2:v.nie, nubes_modis_pct:v.nub, nieve_sobre_despejado_pct:v.pnie}));
+    if (v.linea && v.linea.todas) o.linea_nieve_zona = textoLinea(v.linea.todas);
+    if (v.hitos) o.hitos_clave = v.hitos.map(h=>h.titulo+': '+h.texto);
+    if (v.v5) o.v5 = v.v5.map(r=>`${r.e}, ${BANDA_V5[r.b]||r.b}, confianza ${r.c}, ${r.s}`);
+    if (v.v5precip) o.v5_evento_precipitacion = `${v.v5precip.id} (${v.v5precip.d0} a ${v.v5precip.d1}, ${v.v5precip.mm} mm ERA5-Land)`;
+    if (v.v5fusion) o.v5_episodio_fusion = `${v.v5fusion.id} (${v.v5fusion.d0} a ${v.v5fusion.d1})`;
+    if (c){
+      const cam = camDia(c, f), cl = climaDia(c, f), det = detalleCerro(c, f), lp = lineaDia(f, c.mira.nombre), ep = episodioDia(c, f), ros = cl && rosDia(c, f);
+      o.camara = cam ? limpio(cam) : 'sin foto';
+      if (cl) o.era5_cerro = limpio(cl);
+      if (ros) o.posible_lluvia_sobre_nieve = limpio(ros);
+      if (lp && lp.todas) o.modis_linea_provincia = textoLinea(lp.todas);
+      if (det) o.modis_provincia = limpio(det);
+      if (ep) o.episodio = limpio(ep);
+    }
+    filas.push(JSON.stringify(o));
+  }
+  const c = CAMS[0], x = c && camDia(c, f0), imgs = [];
+  const mp = window.CAPTURAR_MAPA_CHAT && window.CAPTURAR_MAPA_CHAT(mapa); if (mp) imgs.push(Object.assign({tipo:'mapa'}, mp));
+  if (x){ const k = Math.min(fotoElegida[c.id+f0] ?? x.fotos.indexOf(x.principal), x.lista.length-1); imgs.push({tipo:'foto', url:x.lista[k].img, nota:`cámara UDD hacia el ${c.mira.nombre}, ${f0}; a la izquierda el ${c.zonas.provincia}, a la derecha el ${c.zonas.derecha}`}); }
+  const v5txt = window.V5_2025 && est.anio===2025 ? `\n\nResumen de la corrida V5.4 de 2025 (satélite): ${JSON.stringify(window.V5_2025.resumen)}. ${window.V5_2025.fuente}` : '';
+  const hitosTxt = HITOS.length ? '\n\nHitos clave marcados en el calendario: ' + HITOS.map(h=>`${h.d0}${h.d1&&h.d1!==h.d0?' a '+h.d1:''}: ${h.titulo}`).join('; ') + '.' : '';
+  return {titulo:`Datos por fecha, ${f0}`, texto:`${cab}${v5txt}${hitosTxt}\n\nResumen del día que muestra la página:\n${resumenTxt}\n\nDatos de 21 días alrededor de la fecha elegida (una línea JSON por día; camara = niveles observados, era5_cerro = clima ERA5 del cerro, modis_provincia = nieve MODIS del Cerro Provincia):\n${filas.join('\n')}`, imagenes:imgs};
+};
 })();
+
 </script>
+<script src="assets/chat.js?v=5"></script>
 </body>
 </html>
