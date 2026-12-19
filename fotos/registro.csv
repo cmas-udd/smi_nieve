@@ -87,3 +87,12 @@ fecha,hora,id,centro,nombre,estado,metodo,bytes,md5
 2026-12-18,15:10,vallenevado_fourchette,Valle Nevado,Terraza La Fourchette,error,sin_imagen,0,
 2026-12-18,15:10,vallenevado_bajozero,Valle Nevado,Bajo Zero,repetida,miniatura_maxresdefault_live,142513,
 2026-12-18,15:10,portillo_laguna,Portillo,Laguna del Inca,ok,snapshot_ipcamlive,72548,f87b01bacbc49cf2e4cee17c9d1b1a0a
+2026-12-19,14:40,laparva_fabres,La Parva,Mirador de Fabres,repetida,miniatura_maxresdefault_live,147106,
+2026-12-19,14:40,elcolorado_parador,El Colorado,Parador Pista,ok,miniatura_maxresdefault_live,149409,155fe581deb671bb277c4c150f1ac888
+2026-12-19,14:40,elcolorado_cima,El Colorado,Mirador Cima,repetida,miniatura_maxresdefault_live,221948,
+2026-12-19,14:40,vallenevado_mirador,Valle Nevado,Mirador,repetida,miniatura_maxresdefault_live,234204,
+2026-12-19,14:40,vallenevado_gondola,Valle Nevado,La Góndola,ok,miniatura_maxresdefault_live,248169,8e674f61564211b8096a288569fba3c3
+2026-12-19,14:40,vallenevado_puertadelsol,Valle Nevado,Hotel Puerta del Sol,ok,miniatura_maxresdefault_live,261409,6aab8c7a8e5ff75548cb51e877d965ef
+2026-12-19,14:40,vallenevado_fourchette,Valle Nevado,Terraza La Fourchette,error,sin_imagen,0,
+2026-12-19,14:40,vallenevado_bajozero,Valle Nevado,Bajo Zero,repetida,miniatura_maxresdefault_live,142513,
+2026-12-19,14:40,portillo_laguna,Portillo,Laguna del Inca,ok,snapshot_ipcamlive,95124,8045fe3cdd54bdc1f5a79caf2e45abf7
